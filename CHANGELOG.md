@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.56 — 2026-11-28
+
+- Grouped complete lists reuse the verified native quest footprint and add only the granted header height.
+- Bound the allowance against the larger of the physical native module and the verified native footprint.
+- Expose requested, granted, limit, native extent and reason in performance diagnostics.
+
 ## 0.7.55 — 2026-11-28
 
 - Preserve the original native quest footprint when only sorting; do not page already-built native blocks.

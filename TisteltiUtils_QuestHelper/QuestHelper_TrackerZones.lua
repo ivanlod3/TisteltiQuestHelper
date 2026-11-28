@@ -604,9 +604,21 @@ local function renderLayout(tracker, fromNative)
         nativeRects[b] = {width = w, height = h, top = top, left = left}
     end
 
-    local nativeSlots
+    local nativeSlots,nativeExtent
+    local questCount=0
+    for _,row in ipairs(rows) do if row.type=="quest" then questCount=questCount+1 end end
+    -- Full lists with headings have the same native footprint as pure sorting.
+    -- Use the same proven slot geometry before adding any heading allowance.
+    if searchQuery=="" and questCount==#actual and #actual==#entries then
+        nativeSlots=nativeSortSlots(tracker,content,actual,nativeRects)
+        if nativeSlots then
+            nativeExtent=0
+            for i,e in ipairs(actual) do
+                nativeExtent=nativeExtent+nativeSlots[i]+nativeRects[e.block].height
+            end
+        end
+    end
     if sortOnly then
-        if #actual==#entries then nativeSlots=nativeSortSlots(tracker,content,actual,nativeRects) end
         if not nativeSlots then
             -- Unknown or mixed geometry: leave all original quests visible.
             hideHeadings()
@@ -683,8 +695,12 @@ local function renderLayout(tracker, fromNative)
         end
     end
     if nativeSlots then y=nativeSlots[1] end
+    local baseView=viewHeight
+    if nativeExtent then baseView=math.max(baseView,nativeExtent) end
     -- Measure the complete presentation before placing any custom rows.
     local needed, seenHeadings, headerExtra=y,0,0
+    local questOrdinal=0
+    local rowGaps={}
     for i,row in ipairs(rows) do
         if row.type=="heading" then
             local cost=HEADER_HEIGHT+HEADER_BOTTOM_GAP+(seenHeadings==0 and 0 or HEADER_TOP_GAP)
@@ -693,7 +709,9 @@ local function renderLayout(tracker, fromNative)
             seenHeadings=seenHeadings+1
         else
             local rect=nativeRects[row.entry.block]
-            needed=needed+rect.height+(nativeSlots and (nativeSlots[i+1] or 0) or questGap)
+            questOrdinal=questOrdinal+1
+            rowGaps[i]=nativeSlots and (nativeSlots[questOrdinal+1] or 0) or questGap
+            needed=needed+rect.height+rowGaps[i]
         end
     end
     -- The native tracker adds questGap BEFORE each subsequent block, never
@@ -703,14 +721,18 @@ local function renderLayout(tracker, fromNative)
     lastContentHeight=needed
     if ns.HeaderSpace then
         -- Only compensate the heading cost actually needed, not hidden quests.
-        ns.HeaderSpace.Apply(tracker,math.min(headerExtra,math.max(0,needed-viewHeight)))
-        viewHeight=ns.NativeCapacity.GetViewHeight(tracker) or viewHeight
-        lastViewport=viewHeight
+        ns.HeaderSpace.Apply(tracker,math.min(headerExtra,math.max(0,needed-baseView)),nativeExtent)
+        local applied=ns.HeaderSpace.GetApplied(tracker) or 0
+        -- A proven native footprint is the baseline, not an estimate from
+        -- the frame rectangle. Only the granted heading allowance extends it.
+        viewHeight=math.max(ns.NativeCapacity.GetViewHeight(tracker) or viewHeight,baseView+applied)
+    else
+        viewHeight=baseView
     end
-    -- No new rows or geometry: the verified native chain is the authority.
-    -- A small (or stale) computed viewport must never hide a native quest.
-    paging=not nativeSlots and needed>viewHeight
-    if nativeSlots and ns.Perf then ns.Perf.Count("layout.sort.native_slots") end
+    lastViewport=viewHeight
+    -- Pure sorting never pages. Grouping still obeys the bounded allowance.
+    paging=not sortOnly and needed>viewHeight+0.001
+    if sortOnly and nativeSlots and ns.Perf then ns.Perf.Count("layout.sort.native_slots") end
     local fullView=viewHeight
     -- Overflow owns wheel input only while needed. No page buttons in the
     -- normal path; retain a small navigation fallback if a foreign handler
@@ -819,7 +841,7 @@ local function renderLayout(tracker, fromNative)
             visible[b] = true
             lastGeometry[#lastGeometry + 1] = {id = row.entry.id, y = y,
                 width = rect.width, height = rect.height}
-            y = y + rect.height + (nativeSlots and (nativeSlots[i+1] or 0) or questGap)
+            y = y + rect.height + (rowGaps[i] or questGap)
         end
         lastDrawn = i
     end

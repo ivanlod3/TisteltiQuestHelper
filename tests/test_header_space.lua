@@ -45,4 +45,9 @@ secret=true;H.Apply(q,135);assert(H.GetApplied(q)==0);secret=false
 H.Apply(q,135);assert(H.GetApplied(q)==22)
 H.Apply(q,0);assert(H.GetApplied(q)==0,"disable restore")
 p.modules={q,r,{}};H.Apply(q,135);assert(H.GetApplied(q)==0,"unknown sibling must not expand")
+p.modules={q,r};q.GetTop=function()return 1000 end;q.ContentsFrame={GetTop=function()return 974 end}
+H.Apply(q,27,600)
+assert(H.GetState(q).nativeExtent==600 and H.GetState(q).applied==16,"native extent must reserve real space before adding headings")
+assert(H.GetState(q).reason=="bounded")
+H.Apply(q,0)
 print("OK bounded heading modifier, no accumulation, sibling and resize reconciliation, safety and restore")

@@ -351,6 +351,22 @@ opts.trackerZoneSections=true;tracker.height=tracker.height+27;tracker.available
 resetNative();render(tracker,true)
 exactState=ns.TrackerZones.GetDiagnosticState()
 assert(exactState.contentHeight==exact+27 and #exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),'grouped exact fit clipped')
+-- Reproduce the reported three-row class of defect: native footprint is
+-- larger than the computed viewport, yet the full extra header cost fits.
+tracker.height=26+exact-3;tracker.availableHeight=tracker.height+27
+local applied=0
+ns.HeaderSpace={
+ GetApplied=function()return applied end,
+ Apply=function(_,wanted,extent)
+  assert(extent==exact or wanted==0,"native footprint lost in grouped layout")
+  applied=wanted
+ end}
+resetNative();render(tracker,true)
+exactState=ns.TrackerZones.GetDiagnosticState()
+assert(applied==27,"full heading cost must be requested from native footprint")
+assert(exactState.contentHeight==exact+27 and exactState.viewport>=exact+27,"grouped viewport did not preserve native footprint plus granted headings")
+assert(#exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),"grouped native footprint lost a mission")
+ns.HeaderSpace=nil
 opts.trackerZoneSections=false;ns.TrackerSort.IsActive=function()return false end;ns.TrackerSort.Order=oldOrder
 tracker.height,tracker.availableHeight,tracker.fromBlockOffsetY=oldHeight,oldAvailable,oldGap
 render(tracker,false)

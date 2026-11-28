@@ -52,3 +52,6 @@ Native quest spacing is between blocks, not after the final row. Full-content me
 
 ### 0.7.55 native-slot sorting
 Sorting without grouping or filtering reconstructs the saved native block chain and permutes only the managed quests using its original slot offsets. No second paging decision, no height extension, and no loss of already-built native rows if the computed viewport differs from the native extent. Ambiguous, disconnected or protected chains fall back to original native presentation. Regressions reproduce a viewport smaller than the visible native chain and nonuniform native slot offsets. Grouped and filtered presentation retain existing bounded paging.
+
+### 0.7.56 grouped native footprint
+Complete unfiltered lists use the verified native chain for grouping as well as pure sorting. The viewport baseline is the larger of the native block extent and the read-only frame viewport. Only the actual granted header modifier is added. Grant calculation reserves the verified native footprint if larger than the physical module. Partial/group-folded/filter paths retain their previous bounded paging. Performance report includes headers.requested, applied, limit, nativeExtent, reason. Real-client grant and geometry remain to verify.
