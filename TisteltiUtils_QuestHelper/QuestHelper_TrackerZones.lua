@@ -637,6 +637,10 @@ local function renderLayout(tracker, fromNative)
             needed=needed+rect.height+questGap
         end
     end
+    -- The native tracker adds questGap BEFORE each subsequent block, never
+    -- after the last quest. Our cursor includes that gap for the next row;
+    -- it must not be counted in the final visible extent.
+    if rows[#rows] and rows[#rows].type=="quest" then needed=needed-questGap end
     lastContentHeight=needed
     if ns.HeaderSpace then
         -- Only compensate the heading cost actually needed, not hidden quests.
@@ -657,7 +661,7 @@ local function renderLayout(tracker, fromNative)
     if paging then
         for _,row in ipairs(rows) do
             if row.type=="quest" then
-                local h=nativeRects[row.entry.block].height+questGap
+                local h=nativeRects[row.entry.block].height
                 if y+h+(wantZones and HEADER_HEIGHT+HEADER_BOTTOM_GAP+HEADER_TOP_GAP or 0)>viewHeight then
                     hideHeadings()
                     for block in pairs(positions) do restorePosition(block) end
@@ -716,7 +720,7 @@ local function renderLayout(tracker, fromNative)
         local rect = not isHeading and nativeRects[row.entry.block]
         local required = isHeading and (HEADER_HEIGHT + HEADER_BOTTOM_GAP +
             (headingsUsed == 0 and 0 or HEADER_TOP_GAP))
-            or (rect and rect.height + questGap or 0)
+            or (rect and rect.height or 0)
         if paging and viewHeight and y + required > viewHeight then
             break
         end
@@ -725,7 +729,7 @@ local function renderLayout(tracker, fromNative)
             local nextRow = rows[i + 1]
             local nextRect = nextRow and nextRow.type == "quest"
                 and nativeRects[nextRow.entry.block]
-            if paging and nextRect and y + required + nextRect.height + questGap > viewHeight then
+            if paging and nextRect and y + required + nextRect.height > viewHeight then
                 break
             end
             drawHeading(row.zone)

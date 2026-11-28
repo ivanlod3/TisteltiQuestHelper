@@ -314,6 +314,30 @@ opts.trackerZoneSections=true;resetNative();render(tracker,true)
 local old=blocks[106];old.id=999;old.used=false;local w=old.writes
 opts.trackerZoneSections=false;render(tracker,false);assert(old.writes==w,'se modifico un bloque liberado')
 old.id=106;old.used=true
+-- Exact-fit native list: sorting alone must not add a trailing quest gap.
+local oldHeight,oldAvailable,oldGap=tracker.height,tracker.availableHeight,tracker.fromBlockOffsetY
+tracker.fromBlockOffsetY=-10
+local exact=10
+for i,id in ipairs(ids) do exact=exact+blocks[id].height+(i>1 and 10 or 0) end
+tracker.height=26+exact;tracker.availableHeight=tracker.height
+opts.trackerZoneSections=false
+ns.TrackerSort.IsActive=function()return true end
+local oldOrder=ns.TrackerSort.Order
+ns.TrackerSort.Order=function(a)table.sort(a,function(x,y)return x.id>y.id end)end
+resetNative();render(tracker,true)
+local exactState=ns.TrackerZones.GetDiagnosticState()
+assert(exactState.contentHeight==exact and exactState.viewport==exact,'exact native extent mismatch')
+assert(#exactState.geometry==#ids and exactState.geometry[1].id==ids[#ids],'sorting clipped an exact-fit native list')
+assert(not tracker:IsMouseWheelEnabled(),'sorting enabled unnecessary scroll')
+assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'last row should end at viewport edge')
+-- Same geometry, plus one header: exact fit must also work with grouping.
+opts.trackerZoneSections=true;tracker.height=tracker.height+27;tracker.availableHeight=tracker.height
+resetNative();render(tracker,true)
+exactState=ns.TrackerZones.GetDiagnosticState()
+assert(exactState.contentHeight==exact+27 and #exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),'grouped exact fit clipped')
+opts.trackerZoneSections=false;ns.TrackerSort.IsActive=function()return false end;ns.TrackerSort.Order=oldOrder
+tracker.height,tracker.availableHeight,tracker.fromBlockOffsetY=oldHeight,oldAvailable,oldGap
+render(tracker,false)
 -- Geometria ajena desconocida: devolver layout original, sin aplanarla.
 resetNative();blocks[101]:ClearAllPoints();blocks[101]:SetPoint('TOPLEFT',content,'TOPLEFT',33,-12)
 opts.trackerZoneSections=true;render(tracker,true)
