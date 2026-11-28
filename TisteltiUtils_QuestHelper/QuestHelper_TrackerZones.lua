@@ -458,7 +458,7 @@ local function collectRendered(tracker)
     nativeWatches = #result
     return result
 end
-local function render(tracker, fromNative)
+local function renderLayout(tracker, fromNative)
     if applying or unsafe() or not tracker or not tracker.ContentsFrame then return end
     if ns.TurnInFilter and ns.TurnInFilter.IsSwapping
         and ns.TurnInFilter.IsSwapping() then return end
@@ -568,7 +568,8 @@ local function render(tracker, fromNative)
             totalWatches .. " misiones. El scroll solo recorre las filas nativas disponibles.")
     end
     if #actual == totalWatches then warnedIncomplete=false end
-    local viewHeight = ns.NativeCapacity and ns.NativeCapacity.GetViewHeight(tracker)
+    local ownExtra=ns.HeaderSpace and ns.HeaderSpace.GetApplied(tracker) or 0
+    local viewHeight = ns.NativeCapacity and ns.NativeCapacity.GetViewHeight(tracker,ownExtra)
     if viewHeight == nil then
         -- availableHeight es solo lectura; nunca se escribe en Edit Mode.
         local candidate = readable(tracker.availableHeight) and tracker.availableHeight
@@ -624,10 +625,12 @@ local function render(tracker, fromNative)
         end
     end
     -- Measure the complete presentation before placing any custom rows.
-    local needed, seenHeadings=y,0
+    local needed, seenHeadings, headerExtra=y,0,0
     for _,row in ipairs(rows) do
         if row.type=="heading" then
-            needed=needed+HEADER_HEIGHT+HEADER_BOTTOM_GAP+(seenHeadings==0 and 0 or HEADER_TOP_GAP)
+            local cost=HEADER_HEIGHT+HEADER_BOTTOM_GAP+(seenHeadings==0 and 0 or HEADER_TOP_GAP)
+            headerExtra=headerExtra+cost
+            needed=needed+cost
             seenHeadings=seenHeadings+1
         else
             local rect=nativeRects[row.entry.block]
@@ -635,6 +638,12 @@ local function render(tracker, fromNative)
         end
     end
     lastContentHeight=needed
+    if ns.HeaderSpace then
+        -- Only compensate the heading cost actually needed, not hidden quests.
+        ns.HeaderSpace.Apply(tracker,math.min(headerExtra,math.max(0,needed-viewHeight)))
+        viewHeight=ns.NativeCapacity.GetViewHeight(tracker) or viewHeight
+        lastViewport=viewHeight
+    end
     paging=needed>viewHeight
     local fullView=viewHeight
     -- Overflow owns wheel input only while needed. No page buttons in the
@@ -766,6 +775,13 @@ local function render(tracker, fromNative)
     end
     applying = false
     if ns.Diagnostics then ns.Diagnostics.Capture("after-addon") end
+    return true
+end
+local function render(tracker,fromNative)
+    if applying or unsafe() then return end
+    if not renderLayout(tracker,fromNative) and ns.HeaderSpace then
+        ns.HeaderSpace.Apply(tracker,0)
+    end
 end
 refreshVisual = function(fromNative, origins)
     if applying or unsafe() then return end
@@ -795,8 +811,11 @@ refreshVisual = function(fromNative, origins)
 end
 function Zones.HandlesRecent() return hooked end
 local function installHooks()
-    if hooked or type(hooksecurefunc) ~= "function" then return end
     local tracker = _G.QuestObjectiveTracker
+    if ns.HeaderSpace then
+        ns.HeaderSpace.Initialize(tracker,function() refreshVisual(false,"native.header_space") end)
+    end
+    if hooked or type(hooksecurefunc) ~= "function" then return end
     if not tracker or type(tracker.GetExistingBlock) ~= "function" then return end
     local method = type(tracker.EndLayout) == "function" and "EndLayout"
         or (type(tracker.LayoutContents) == "function" and "LayoutContents")

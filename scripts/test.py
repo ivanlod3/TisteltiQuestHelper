@@ -31,6 +31,7 @@ def main():
         ('test_recent_progress.lua', [ADDON]),
         ('test_quest_state.lua', [ADDON]),
         ('test_capacity_feedback.lua', [ADDON]),
+        ('test_header_space.lua', [ADDON]),
         ('test_manual_menu_safety.lua', [ADDON]),
     ]
     if args.native_reference:

@@ -17,6 +17,7 @@ QuestHelper_Diagnostics.lua
 QuestHelper_TrackerSort.lua
 QuestHelper_NativeCapacity.lua
 QuestHelper_TrackerAccordion.lua
+QuestHelper_HeaderSpace.lua
 QuestHelper_TrackerZones.lua
 QuestHelper_ProgressShare.lua
 QuestHelper_Recent.lua
