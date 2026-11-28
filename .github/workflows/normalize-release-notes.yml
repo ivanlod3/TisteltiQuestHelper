@@ -1,0 +1,27 @@
+name: Normalize published release notes
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/normalize-release-notes.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  normalize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Normalize existing release descriptions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release edit v0.7.53-beta.3 --notes-file - <<'RELEASE_NOTES'
+          Versión experimental de WoW Forever 1.60.1. Corrige detección de avances falsos, protección de bloques reciclados, anclajes conservadores de botones de objetos, diagnóstico bajo demanda y compatibilidad de scroll. Incluye la macro personal TQH_Manual con objetivos manuales FIFO y menú contextual de NPC. Iconos diferenciados: mapa para QuestHelper y marca del cazador para TQH_Manual. Pruebas Lua 5.1/5.4 y paquete verificadas automáticamente. Pendiente de validación dentro del juego. No se ha fusionado en main. Descargar el ZIP adjunto (no Source code).
+          RELEASE_NOTES
+          gh release edit v0.7.53-beta.2 --notes-file - <<'RELEASE_NOTES'
+          Versión experimental de WoW Forever 1.60.1. Corrige detección de avances falsos, protección de bloques reciclados, anclajes conservadores de botones de objetos, diagnóstico bajo demanda y compatibilidad de scroll. Incluye la macro personal TQH_Manual con objetivos manuales FIFO y menú contextual de NPC. Pruebas Lua 5.1/5.4 y paquete verificadas automáticamente. Pendiente de validación dentro del juego. No se ha fusionado en main. Descargar el ZIP adjunto (no Source code).
+          RELEASE_NOTES
+          gh release edit v0.7.53-beta.1 --notes-file - <<'RELEASE_NOTES'
+          Versión experimental de WoW Forever 1.60.1. Corrige detección de avances falsos, protección de bloques reciclados, anclajes conservadores de botones de objetos, diagnóstico bajo demanda y compatibilidad de scroll. Pruebas Lua 5.1/5.4 y paquete verificadas automáticamente. Pendiente de validación dentro del juego. No se ha fusionado en main. Descargar el ZIP adjunto (no Source code).
+          RELEASE_NOTES
