@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.54 — 2026-11-28
+
+Experimental branch; pending real-client validation.
+
+- Preserve immediate quest presentation after native layout.
+- Use native collapse calls to switch between quests and professions.
+- Bound additional heading height by available space; no parent capacity writes.
+- Exclude trailing quest spacing from full-list and page fit checks, preserving native inter-row spacing.
+- Align diagnostic and TOC versions.
+
 ## 0.7.52 — 2026-11-22
 
 First public package of the tested local G8 build.
