@@ -58,3 +58,6 @@ Complete unfiltered lists use the verified native chain for grouping as well as 
 
 ### 0.7.57 combat freeze
 Test entering combat with a visible zone heading, attempting to fold and scroll, native EndLayout during combat, repeated native repaint, and restoration on leaving combat. Native anchors and height must not be written by the addon during combat. Real-client protected-action and taint validation remains required. The heading allowance is intentionally not cleared during combat.
+
+### 0.7.58 stale native layout
+The native tracker may stop rebuilding even though journal events continue. Simulate removing a watched quest while its native block remains used: grouping must fall back and preserve current quest visibility. Counters native.quest.MarkDirty, native.quest.BeginLayout, native.quest.EndLayout and native.container.Update record successful native calls, not attempts; no forced updates, events or polling. The fallback cannot repair a stalled Blizzard update pipeline. Client validation required.

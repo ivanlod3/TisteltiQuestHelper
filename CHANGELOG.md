@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.58 — 2026-11-28
+
+- Fall back to native presentation when a stale quest block is no longer in the watch list, or a nonempty page cannot draw any row.
+- Observe native dirty, begin-layout, end-layout and container-update completion via secure post-hooks; never request a native update.
+
 ## 0.7.57 — 2026-11-28
 
 - Freeze the current zone presentation on combat entry without changing native geometry or height.

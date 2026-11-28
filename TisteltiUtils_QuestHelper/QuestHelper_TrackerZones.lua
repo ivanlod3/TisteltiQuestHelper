@@ -18,6 +18,7 @@ local scrollIndex, scrollKey, scrollRows, scrollLast, totalWatches, nativeWatche
 local lastGeometry = {}
 local warnedIncomplete = false
 local combatFrozen = false
+local observedNative = setmetatable({}, {__mode="k"})
 -- Las capturas de anclajes solo son nativas si Blizzard ha sustituido las
 -- coordenadas impuestas en el render anterior. Evita guardar nuestro propio
 -- layout como plantilla para la siguiente actualización.
@@ -545,15 +546,46 @@ local function renderLayout(tracker, fromNative)
     -- our visual layout. Previously hidden blocks are eligible only when the
     -- native pass has marked them used again.
     local actual = {}
+    local collected = {}
     for _, e in ipairs(entries) do
+        collected[e.block]=true
         local block = e.block
         local used = readable(block.used) and block.used == true
         if used and canMove(block) then
             actual[#actual + 1] = e
         end
     end
+    -- The journal may have advanced while native layout is stalled. Never
+    -- count a leftover quest block as a legitimate unmanaged prefix.
+    local function fallback(reason)
+        hideHeadings()
+        for block in pairs(positions) do restorePosition(block) end
+        scrollRows,scrollIndex,scrollKey,scrollLast,lastGeometry=nil,1,nil,0,{}
+        if configureWheel then configureWheel(false) end
+        applying=false
+        if ns.Perf then
+            ns.Perf.Count("layout.fallback."..reason)
+            if ns.Perf.Trace then ns.Perf.Trace("fallback",reason) end
+        end
+    end
+    if readable(tracker.usedBlocks) and type(tracker.usedBlocks)=="table" then
+        for template, group in pairs(tracker.usedBlocks) do
+            if not readable(group) or type(group)~="table" then
+                fallback("unknown_native_blocks");return
+            end
+            for _,b in pairs(group) do
+                if readable(b) and readable(b.used) and b.used==true and not collected[b] then
+                    local saved=positions[b]
+                    local knownQuest=(readable(tracker.blockTemplate) and template==tracker.blockTemplate)
+                        or (saved and readable(b.id) and saved.id==b.id)
+                    if knownQuest then fallback("stale_native_quest");return end
+                end
+            end
+        end
+    end
     if #actual == 0 then
         hideHeadings()
+        for block in pairs(positions) do restorePosition(block) end
         scrollRows, scrollIndex, scrollKey, scrollLast, lastGeometry = nil, 1, nil, 0, {}
         if configureWheel then configureWheel(false) end
         applying = false
@@ -850,6 +882,12 @@ local function renderLayout(tracker, fromNative)
         end
         lastDrawn = i
     end
+    -- A nonempty page must never suppress all native rows merely because
+    -- its first heading/quest could not fit in the computed viewport.
+    if #rows>0 and lastDrawn<startIndex then
+        fallback("empty_page")
+        return
+    end
     for _, e in ipairs(actual) do
         if not visible[e.block] then
             setQuestBlockVisible(e.block,false)
@@ -903,8 +941,25 @@ refreshVisual = function(fromNative, origins)
     end
 end
 function Zones.HandlesRecent() return hooked end
+local function observeNative(owner,method,label)
+    if not owner or type(owner[method])~="function" or type(hooksecurefunc)~="function" or unsafe() then return end
+    local methods=observedNative[owner]
+    if not methods then methods={};observedNative[owner]=methods end
+    if methods[method] then return end
+    methods[method]=pcall(hooksecurefunc,owner,method,function()
+        if ns.Perf then
+            ns.Perf.Count("native."..label)
+            if ns.Perf.Trace then ns.Perf.Trace("native",label) end
+        end
+    end)
+end
 local function installHooks()
     local tracker = _G.QuestObjectiveTracker
+    if tracker then
+        observeNative(tracker,"MarkDirty","quest.MarkDirty")
+        observeNative(tracker,"BeginLayout","quest.BeginLayout")
+        observeNative(tracker.parentContainer,"Update","container.Update")
+    end
     if ns.HeaderSpace then
         ns.HeaderSpace.Initialize(tracker,function() refreshVisual(false,"native.header_space") end)
     end
@@ -914,6 +969,10 @@ local function installHooks()
         or (type(tracker.LayoutContents) == "function" and "LayoutContents")
     if not method then return end
     local ok = pcall(hooksecurefunc, tracker, method, function(self)
+        if ns.Perf then
+            ns.Perf.Count("native.quest."..method)
+            if ns.Perf.Trace then ns.Perf.Trace("native","quest."..method) end
+        end
         if applying then return end
         if unsafe() then
             -- Native geometry may no longer match our frozen headings.

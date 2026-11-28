@@ -394,5 +394,19 @@ resetNative();blocks[101]:ClearAllPoints();blocks[101]:SetPoint('TOPLEFT',conten
 opts.trackerZoneSections=true;render(tracker,true)
 assert(blocks[101]:GetNumPoints()==1 and blocks[101]:GetPoint(1)=='TOPLEFT')
 assert(blocks[101].anchors[1][4]==33 and ns.TrackerZones.GetDiagnosticState().rows==0)
+-- Simulate a completed quest still occupying the native module while the
+-- journal no longer lists it. It must not become a huge unmanaged prefix.
+resetNative();opts.trackerZoneSections=true;render(tracker,true)
+local removed=table.remove(ids,#ids)
+tracker.blockTemplate="QuestBlock"
+tracker.usedBlocks={QuestBlock=blocks}
+render(tracker,false)
+local stale=ns.TrackerZones.GetDiagnosticState()
+assert(#stale.geometry==0 and not tracker:IsMouseWheelEnabled(),"stale native quest did not trigger safe fallback")
+for _,id in ipairs(ids) do assert(blocks[id]:IsShown(),"stale fallback hid a current quest") end
+assert(not headings[1].frame:IsShown(),"stale fallback retained heading")
+ids[#ids+1]=removed;tracker.usedBlocks=nil
+resetNative();render(tracker,true)
+assert(headings[1].frame:IsShown(),"native recovery did not restore grouping")
 assert(watchWrites==0 and nativeCalls==0,'se altero seguimiento o layout nativo')
 print("OK geometria exclusivamente nativa, scroll, busqueda, plegado y cero cambios de seguimiento")
