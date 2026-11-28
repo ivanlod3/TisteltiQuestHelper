@@ -17,6 +17,7 @@ local wheelHooked, wheelTracker, oldWheelEnabled = false, nil, nil
 local scrollIndex, scrollKey, scrollRows, scrollLast, totalWatches, nativeWatches = 1, nil, nil, 0, 0, 0
 local lastGeometry = {}
 local warnedIncomplete = false
+local combatFrozen = false
 -- Las capturas de anclajes solo son nativas si Blizzard ha sustituido las
 -- coordenadas impuestas en el render anterior. Evita guardar nuestro propio
 -- layout como plantilla para la siguiente actualización.
@@ -33,6 +34,7 @@ local searchButton, searchBox, searchVisible
 local searchAnchor
 local searchQuery, searchCorpus = "", {}
 local searchClosing = false
+local resumeSearch
 local HEADER_HEIGHT, HEADER_TOP_GAP, HEADER_BOTTOM_GAP = 18, 9, 9
 
 local function readable(v)
@@ -44,6 +46,7 @@ local function safe(fn, ...)
     if ok and readable(value) then return value end
 end
 local function unsafe()
+    if combatFrozen then return true end
     if type(InCombatLockdown) == "function" and InCombatLockdown() then return true end
     local check = C_Secrets and C_Secrets.ShouldAurasBeSecret
     if type(check) == "function" and safe(check) ~= false then return true end
@@ -384,10 +387,12 @@ local function heading(parent, index)
     record = {frame = button, text = text, arrow = arrow, hovered = false}
     headings[index] = record
     button:SetScript("OnEnter", function()
+        if unsafe() then return end
         record.hovered = true
         headingColor(text, arrow, true)
     end)
     button:SetScript("OnLeave", function()
+        if unsafe() then return end
         record.hovered = false
         headingColor(text, arrow, false)
     end)
@@ -909,7 +914,13 @@ local function installHooks()
         or (type(tracker.LayoutContents) == "function" and "LayoutContents")
     if not method then return end
     local ok = pcall(hooksecurefunc, tracker, method, function(self)
-        if unsafe() or applying then return end
+        if applying then return end
+        if unsafe() then
+            -- Native geometry may no longer match our frozen headings.
+            -- Hide only addon-owned overlays; never restore anchors or height here.
+            hideHeadings()
+            return
+        end
         if method == "EndLayout" then
             -- Blizzard has already built and sized the blocks. Restore the
             -- presentation in this same call stack, before a frame can draw
@@ -925,6 +936,7 @@ local function installHooks()
     if ok then hooked = true end
 end
 local function makeSearch()
+    if unsafe() then return end
     if searchButton then
         searchButton:SetShown(option("trackerSearchButton"))
         return
@@ -951,7 +963,7 @@ local function makeSearch()
     field:Hide()
     searchButton, searchBox = btn, field
     local function closeSearch()
-        if searchClosing or not searchVisible then return end
+        if unsafe() or searchClosing or not searchVisible then return end
         searchClosing = true
         searchVisible = false
         field:ClearFocus()
@@ -963,10 +975,17 @@ local function makeSearch()
         searchClosing = false
         refreshVisual(false, "ui.search.close")
     end
+    resumeSearch=function()
+        if searchVisible then
+            if not option("trackerSearchButton") then closeSearch()
+            else field:SetText(searchQuery) end
+        end
+        makeSearch()
+    end
     -- Conservar el manejador de la plantilla: actualiza Buscar, la lupa y
     -- el boton de borrado antes de aplicar nuestro filtro.
     field:HookScript("OnTextChanged", function(self)
-        if searchClosing then return end
+        if unsafe() or searchClosing then return end
         local value = lower((self:GetText() or ""):match("^%s*(.-)%s*$"))
         if value ~= searchQuery then
             searchQuery = value
@@ -982,6 +1001,7 @@ local function makeSearch()
     end
     local closeOnClick = false
     field:HookScript("OnEditFocusLost", function()
+        if unsafe() then return end
         if searchVisible and (searchQuery == "" or not option("trackerSearchKeepOnBlur")) then
             -- En este cliente el blur precede incluso a OnMouseDown.
             if btn:IsMouseOver() and IsMouseButtonDown("LeftButton") then closeOnClick = true end
@@ -989,8 +1009,8 @@ local function makeSearch()
         end
     end)
     field:SetScript("OnEscapePressed", closeSearch)
-    field:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    btn:SetScript("OnMouseDown", function() closeOnClick = closeOnClick or searchVisible end)
+    field:SetScript("OnEnterPressed", function(self) if not unsafe() then self:ClearFocus() end end)
+    btn:SetScript("OnMouseDown", function() if not unsafe() then closeOnClick = closeOnClick or searchVisible end end)
     btn:SetScript("OnClick", function()
         if unsafe() then return end
         -- El blur puede haber cerrado el campo entre MouseDown y Click.
@@ -1019,6 +1039,7 @@ end
 -- Only our magnifier is moved; Blizzard's header and minimise button are untouched.
 function Zones.PositionSearchBefore(anchor)
     searchAnchor = anchor
+    if unsafe() then return end
     local tracker = _G.QuestObjectiveTracker
     local minimize = tracker and tracker.Header and tracker.Header.MinimizeButton
     if searchButton and (anchor or minimize) then
@@ -1128,6 +1149,7 @@ function Zones.RefreshAfterWatchSwap()
     searchCorpus={}
 end
 function Zones.RefreshSettings(key)
+    if unsafe() then return end
     if key ~= "trackerSearchButton" and key ~= "trackerScrollBeta" and key ~= "trackerZoneSections" and key ~= "trackerSortMode" then return end
     if key == "trackerSearchButton" then
         makeSearch()
@@ -1202,10 +1224,13 @@ function Zones.Debug()
 end
 eventFrame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
-        hideHeadings()
+        combatFrozen=true
+        -- No visual or native frame writes on entry. Existing overlays stay
+        -- visible until the first native layout invalidates their geometry.
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
+        if unsafe() then hideHeadings(); return end
         if ns.TrackerAccordion then ns.TrackerAccordion.Initialize(true) end
         local wasHooked=hooked
         cacheDirty=true
@@ -1214,9 +1239,13 @@ eventFrame:SetScript("OnEvent", function(_, event)
         -- Do not render again if the native hook is already installed.
         if not wasHooked then scheduleVisual(false,"bootstrap") end
     elseif event == "PLAYER_REGEN_ENABLED" then
+        combatFrozen=false
         if ns.TrackerAccordion then ns.TrackerAccordion.Initialize(true) end
         -- Combat can suppress a native callback. Restore presentation once.
         installHooks()
-        if not unsafe() then scheduleVisual(true,"safety.combat_end") end
+        if not unsafe() then
+            if resumeSearch then resumeSearch() end
+            scheduleVisual(true,"safety.combat_end")
+        end
     end
 end)

@@ -304,7 +304,25 @@ opts.trackerZoneSections=false;render(tracker,false)
 assert(item:IsShown() and not initiallyHidden:IsShown(),"disable failed to restore owned visibility")
 opts.trackerZoneSections=true;TisteltiQuestHelperCharDB.trackerFoldedZones={};resetNative();render(tracker,true)
 -- No escribir ni mover en combate.
-local writes=blocks[101].writes;combat=true;tracker.scripts.OnMouseWheel(tracker,-1);tracker:EndLayout();assert(blocks[101].writes==writes);combat=false
+local combatEvents
+for _,frame in ipairs(frames) do if frame.scripts.OnEvent then combatEvents=frame.scripts.OnEvent;break end end
+assert(combatEvents,"missing tracker event handler")
+local writes=blocks[101].writes
+local height=tracker:GetHeight()
+local frozenIndex=ns.TrackerZones.GetDiagnosticState().index
+assert(headings[1].frame:IsShown(),"expected visible heading before combat")
+combat=true;combatEvents(nil,"PLAYER_REGEN_DISABLED")
+assert(headings[1].frame:IsShown(),"combat entry removed frozen headings")
+headings[1].frame.scripts.OnClick()
+tracker.scripts.OnMouseWheel(tracker,-1)
+assert(ns.TrackerZones.GetDiagnosticState().index==frozenIndex and blocks[101].writes==writes,"combat interaction changed presentation")
+tracker:EndLayout()
+assert(not headings[1].frame:IsShown(),"native combat layout left stale heading")
+assert(blocks[101].writes==writes and tracker:GetHeight()==height,"combat native callback mutated geometry")
+tracker:EndLayout()
+assert(not headings[1].frame:IsShown() and blocks[101].writes==writes,"repeated combat repaint modified layout")
+combat=false;combatEvents(nil,"PLAYER_REGEN_ENABLED")
+assert(headings[1].frame:IsShown(),"combat exit did not restore headings")
 -- Apagar las funciones restaura la cadena nativa, no anclajes propios.
 opts.trackerZoneSections=false;render(tracker,false)
 assert(blocks[101]:Anchor('TOP')[5]==-10)

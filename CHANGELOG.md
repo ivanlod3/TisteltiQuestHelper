@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.57 — 2026-11-28
+
+- Freeze the current zone presentation on combat entry without changing native geometry or height.
+- Hide only addon-owned overlays after a native combat layout invalidates their geometry.
+- Suspend tracker interactions in combat and restore the presentation on exit.
+
 ## 0.7.56 — 2026-11-28
 
 - Grouped complete lists reuse the verified native quest footprint and add only the granted header height.

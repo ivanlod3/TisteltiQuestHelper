@@ -55,3 +55,6 @@ Sorting without grouping or filtering reconstructs the saved native block chain 
 
 ### 0.7.56 grouped native footprint
 Complete unfiltered lists use the verified native chain for grouping as well as pure sorting. The viewport baseline is the larger of the native block extent and the read-only frame viewport. Only the actual granted header modifier is added. Grant calculation reserves the verified native footprint if larger than the physical module. Partial/group-folded/filter paths retain their previous bounded paging. Performance report includes headers.requested, applied, limit, nativeExtent, reason. Real-client grant and geometry remain to verify.
+
+### 0.7.57 combat freeze
+Test entering combat with a visible zone heading, attempting to fold and scroll, native EndLayout during combat, repeated native repaint, and restoration on leaving combat. Native anchors and height must not be written by the addon during combat. Real-client protected-action and taint validation remains required. The heading allowance is intentionally not cleared during combat.
