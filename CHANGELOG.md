@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.55 — 2026-11-28
+
+- Preserve the original native quest footprint when only sorting; do not page already-built native blocks.
+- Fall back to the native order if the original chain cannot be verified.
+
 ## 0.7.54 — 2026-11-28
 
 Experimental branch; pending real-client validation.

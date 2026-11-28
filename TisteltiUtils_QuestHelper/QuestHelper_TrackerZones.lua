@@ -458,6 +458,49 @@ local function collectRendered(tracker)
     nativeWatches = #result
     return result
 end
+-- Pure sorting permutes the blocks in the original native chain, not a
+-- second, estimated viewport. Recover the native slot gaps from the saved
+-- anchors, independent of current addon placement and quest order.
+local function nativeSortSlots(tracker,content,actual,rects)
+    local following,managed={},{}
+    for _,e in ipairs(actual) do managed[e.block]=true end
+    local first,firstGap
+    for _,e in ipairs(actual) do
+        local b=e.block
+        local a=positions[b][rects[b].top]
+        local prev,rel,gap=a[2],a[3],-a[5]
+        if type(gap)~="number" or gap~=gap or gap<0 or gap>6000 then return end
+        if managed[prev] then
+            if rel~="BOTTOM" or following[prev] or prev==b then return end
+            following[prev]={block=b,gap=gap}
+        else
+            if first then return end
+            if prev==content and rel=="TOP" then
+                firstGap=gap
+            elseif rel=="BOTTOM" and safe(prev.GetParent,prev)==content
+                and readable(prev.used) and prev.used==true and safe(prev.IsShown,prev)==true then
+                local ct,pt,ph=safe(content.GetTop,content),safe(prev.GetTop,prev),safe(prev.GetHeight,prev)
+                if type(ct)~="number" or type(pt)~="number" or type(ph)~="number" then return end
+                firstGap=ct-pt+ph+gap
+            else return end
+            first=b
+        end
+    end
+    if not first or type(firstGap)~="number" or firstGap<0 or firstGap>6000 then return end
+    local gaps,seen={firstGap},{}
+    local current=first
+    for i=1,#actual do
+        if not current or seen[current] then return end
+        seen[current]=true
+        local nextSlot=following[current]
+        if i==#actual then
+            if nextSlot or (tracker.lastBlock and tracker.lastBlock~=current) then return end
+        elseif not nextSlot then return
+        else gaps[i+1]=nextSlot.gap end
+        current=nextSlot and nextSlot.block
+    end
+    return gaps
+end
 local function renderLayout(tracker, fromNative)
     if applying or unsafe() or not tracker or not tracker.ContentsFrame then return end
     if ns.TurnInFilter and ns.TurnInFilter.IsSwapping
@@ -482,6 +525,7 @@ local function renderLayout(tracker, fromNative)
     local content = tracker.ContentsFrame
     local wantZones = option("trackerZoneSections")
     local wantOrder = ns.TrackerSort and ns.TrackerSort.IsActive and ns.TrackerSort.IsActive() or false
+    local sortOnly=wantOrder and not wantZones and searchQuery==""
     if not wantZones and not wantOrder and searchQuery == "" then
         hideHeadings()
         for block in pairs(positions) do restorePosition(block) end
@@ -560,6 +604,20 @@ local function renderLayout(tracker, fromNative)
         nativeRects[b] = {width = w, height = h, top = top, left = left}
     end
 
+    local nativeSlots
+    if sortOnly then
+        if #actual==#entries then nativeSlots=nativeSortSlots(tracker,content,actual,nativeRects) end
+        if not nativeSlots then
+            -- Unknown or mixed geometry: leave all original quests visible.
+            hideHeadings()
+            for block in pairs(positions) do restorePosition(block) end
+            scrollRows,scrollIndex,scrollKey,scrollLast,lastGeometry=nil,1,nil,0,{}
+            if configureWheel then configureWheel(false) end
+            applying=false
+            if ns.Perf then ns.Perf.Count("layout.sort.native_fallback") end
+            return
+        end
+    end
     -- Solo se cuentan bloques existentes, usados y con el mismo ID.
     local paging = false
     if fromNative and #actual ~= totalWatches and not warnedIncomplete then
@@ -624,9 +682,10 @@ local function renderLayout(tracker, fromNative)
             end
         end
     end
+    if nativeSlots then y=nativeSlots[1] end
     -- Measure the complete presentation before placing any custom rows.
     local needed, seenHeadings, headerExtra=y,0,0
-    for _,row in ipairs(rows) do
+    for i,row in ipairs(rows) do
         if row.type=="heading" then
             local cost=HEADER_HEIGHT+HEADER_BOTTOM_GAP+(seenHeadings==0 and 0 or HEADER_TOP_GAP)
             headerExtra=headerExtra+cost
@@ -634,13 +693,13 @@ local function renderLayout(tracker, fromNative)
             seenHeadings=seenHeadings+1
         else
             local rect=nativeRects[row.entry.block]
-            needed=needed+rect.height+questGap
+            needed=needed+rect.height+(nativeSlots and (nativeSlots[i+1] or 0) or questGap)
         end
     end
     -- The native tracker adds questGap BEFORE each subsequent block, never
     -- after the last quest. Our cursor includes that gap for the next row;
     -- it must not be counted in the final visible extent.
-    if rows[#rows] and rows[#rows].type=="quest" then needed=needed-questGap end
+    if not nativeSlots and rows[#rows] and rows[#rows].type=="quest" then needed=needed-questGap end
     lastContentHeight=needed
     if ns.HeaderSpace then
         -- Only compensate the heading cost actually needed, not hidden quests.
@@ -648,7 +707,10 @@ local function renderLayout(tracker, fromNative)
         viewHeight=ns.NativeCapacity.GetViewHeight(tracker) or viewHeight
         lastViewport=viewHeight
     end
-    paging=needed>viewHeight
+    -- No new rows or geometry: the verified native chain is the authority.
+    -- A small (or stale) computed viewport must never hide a native quest.
+    paging=not nativeSlots and needed>viewHeight
+    if nativeSlots and ns.Perf then ns.Perf.Count("layout.sort.native_slots") end
     local fullView=viewHeight
     -- Overflow owns wheel input only while needed. No page buttons in the
     -- normal path; retain a small navigation fallback if a foreign handler
@@ -757,7 +819,7 @@ local function renderLayout(tracker, fromNative)
             visible[b] = true
             lastGeometry[#lastGeometry + 1] = {id = row.entry.id, y = y,
                 width = rect.width, height = rect.height}
-            y = y + rect.height + questGap
+            y = y + rect.height + (nativeSlots and (nativeSlots[i+1] or 0) or questGap)
         end
         lastDrawn = i
     end

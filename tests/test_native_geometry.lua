@@ -330,6 +330,22 @@ assert(exactState.contentHeight==exact and exactState.viewport==exact,'exact nat
 assert(#exactState.geometry==#ids and exactState.geometry[1].id==ids[#ids],'sorting clipped an exact-fit native list')
 assert(not tracker:IsMouseWheelEnabled(),'sorting enabled unnecessary scroll')
 assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'last row should end at viewport edge')
+-- A live client can report a smaller viewport than the visible native chain.
+-- Reordering must preserve the chain's extent, not hide the last block.
+tracker.height=tracker.height-3;tracker.availableHeight=tracker.height
+resetNative();render(tracker,true)
+exactState=ns.TrackerZones.GetDiagnosticState()
+assert(exactState.viewport==exact-3 and exactState.contentHeight==exact,'native rect discrepancy not reproduced')
+assert(#exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),'native sorting paged a visible block')
+assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'native extent not preserved')
+-- Preserve the original slot spacing, even when it differs from the settings.
+resetNative();blocks[ids[1]]:SetPoint('TOP',content,'TOP',0,-7)
+blocks[ids[2]]:SetPoint('TOP',blocks[ids[1]],'BOTTOM',0,-13)
+render(tracker,true);exactState=ns.TrackerZones.GetDiagnosticState()
+assert(#exactState.geometry==#ids and exactState.geometry[1].y==7,'native first slot offset lost')
+assert(exactState.geometry[2].y==7+exactState.geometry[1].height+13,'native second slot offset lost')
+assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'native footprint changed')
+tracker.height=26+exact;tracker.availableHeight=tracker.height
 -- Same geometry, plus one header: exact fit must also work with grouping.
 opts.trackerZoneSections=true;tracker.height=tracker.height+27;tracker.availableHeight=tracker.height
 resetNative();render(tracker,true)

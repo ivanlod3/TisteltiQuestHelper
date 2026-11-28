@@ -49,3 +49,6 @@ Only the additional heading pixels actually needed may extend the quest module, 
 
 ### 0.7.54 exact-fit regression
 Native quest spacing is between blocks, not after the final row. Full-content measurement and per-page quest fit checks exclude the trailing gap while placement preserves spacing for subsequent rows. Tests cover sorting a list that exactly fits the native viewport and the same list with one zone heading and its exact allowance. No changes to height modifier or accordion policy.
+
+### 0.7.55 native-slot sorting
+Sorting without grouping or filtering reconstructs the saved native block chain and permutes only the managed quests using its original slot offsets. No second paging decision, no height extension, and no loss of already-built native rows if the computed viewport differs from the native extent. Ambiguous, disconnected or protected chains fall back to original native presentation. Regressions reproduce a viewport smaller than the visible native chain and nonuniform native slot offsets. Grouped and filtered presentation retain existing bounded paging.
