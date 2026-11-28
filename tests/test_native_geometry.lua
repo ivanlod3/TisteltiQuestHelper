@@ -335,7 +335,8 @@ assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'last
 tracker.height=tracker.height-3;tracker.availableHeight=tracker.height
 resetNative();render(tracker,true)
 exactState=ns.TrackerZones.GetDiagnosticState()
-assert(exactState.viewport==exact-3 and exactState.contentHeight==exact,'native rect discrepancy not reproduced')
+assert(ns.NativeCapacity.GetViewHeight(tracker)==exact-3,'native rect discrepancy not reproduced')
+assert(exactState.viewport==exact and exactState.contentHeight==exact,'verified native footprint not used')
 assert(#exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),'native sorting paged a visible block')
 assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'native extent not preserved')
 -- Preserve the original slot spacing, even when it differs from the settings.
