@@ -408,5 +408,26 @@ assert(not headings[1].frame:IsShown(),"stale fallback retained heading")
 ids[#ids+1]=removed;tracker.usedBlocks=nil
 resetNative();render(tracker,true)
 assert(headings[1].frame:IsShown(),"native recovery did not restore grouping")
+-- A native non-quest block follows a quest already displaced by grouping.
+-- Previously its live top fed back into the next folded layout's initial y.
+local foreign=node("native",content);foreign.used=true;foreign.id=9999
+foreign:SetPoint("TOP",blocks[101],"BOTTOM",0,-450)
+tracker.usedBlocks={QuestBlock=blocks,OtherBlock={[9999]=foreign}}
+for i=1,50 do
+ render(tracker,false)
+ local s=ns.TrackerZones.GetDiagnosticState()
+ assert(s.contentHeight==nil and #s.geometry==0,"mixed geometry was measured as a native prefix")
+ assert(not headings[1].frame:IsShown(),"mixed geometry retained custom overlay")
+ for _,id in ipairs(ids) do assert(blocks[id]:IsShown(),"mixed fallback hid a quest") end
+end
+tracker.usedBlocks=nil
+resetNative();render(tracker,true)
+assert(headings[1].frame:IsShown(),"clean native chain did not recover")
+-- A stuck dirty flag is reported, never reset by the addon.
+tracker.parentContainer={dirty=true}
+tracker.IsDirty=function()return true end
+local dirty=ns.TrackerZones.GetDiagnosticState()
+assert(dirty.questDirty==true and dirty.containerDirty==true and tracker.parentContainer.dirty==true,"dirty state not observed read-only")
+tracker.parentContainer=nil
 assert(watchWrites==0 and nativeCalls==0,'se altero seguimiento o layout nativo')
 print("OK geometria exclusivamente nativa, scroll, busqueda, plegado y cero cambios de seguimiento")

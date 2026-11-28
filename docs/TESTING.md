@@ -61,3 +61,6 @@ Test entering combat with a visible zone heading, attempting to fold and scroll,
 
 ### 0.7.58 stale native layout
 The native tracker may stop rebuilding even though journal events continue. Simulate removing a watched quest while its native block remains used: grouping must fall back and preserve current quest visibility. Counters native.quest.MarkDirty, native.quest.BeginLayout, native.quest.EndLayout and native.container.Update record successful native calls, not attempts; no forced updates, events or polling. The fallback cannot repair a stalled Blizzard update pipeline. Client validation required.
+
+### 0.7.59 native geometry isolation
+The former unmanaged-block offset read live GetTop coordinates, including blocks anchored to addon-displaced quest frames. Repeated rendering must not use those coordinates. Test mixed used-block templates with a dependent anchor over 50 renders, native visibility fallback, and recovery when the native list is clean. A native update exception can leave DirtiableMixin.dirty true because cleanup follows the callback. Report dirty flags outside combat only; never reset native dirty or call Update from addon code. Actual stuck state and the source of the exception require in-game confirmation.

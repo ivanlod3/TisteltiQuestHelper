@@ -483,12 +483,11 @@ local function nativeSortSlots(tracker,content,actual,rects)
             if first then return end
             if prev==content and rel=="TOP" then
                 firstGap=gap
-            elseif rel=="BOTTOM" and safe(prev.GetParent,prev)==content
-                and readable(prev.used) and prev.used==true and safe(prev.IsShown,prev)==true then
-                local ct,pt,ph=safe(content.GetTop,content),safe(prev.GetTop,prev),safe(prev.GetHeight,prev)
-                if type(ct)~="number" or type(pt)~="number" or type(ph)~="number" then return end
-                firstGap=ct-pt+ph+gap
-            else return end
+            else
+                -- A prefix outside our verified chain may depend on an anchor
+                -- we moved. Never derive native geometry from its live position.
+                return
+            end
             first=b
         end
     end
@@ -561,6 +560,7 @@ local function renderLayout(tracker, fromNative)
         hideHeadings()
         for block in pairs(positions) do restorePosition(block) end
         scrollRows,scrollIndex,scrollKey,scrollLast,lastGeometry=nil,1,nil,0,{}
+        lastViewport,lastContentHeight=nil,nil
         if configureWheel then configureWheel(false) end
         applying=false
         if ns.Perf then
@@ -574,15 +574,21 @@ local function renderLayout(tracker, fromNative)
                 fallback("unknown_native_blocks");return
             end
             for _,b in pairs(group) do
-                if readable(b) and readable(b.used) and b.used==true and not collected[b] then
+                if not readable(b) or not readable(b.used) then
+                    fallback("unknown_native_blocks");return
+                end
+                if b.used==true and not collected[b] then
                     local saved=positions[b]
                     local knownQuest=(readable(tracker.blockTemplate) and template==tracker.blockTemplate)
                         or (saved and readable(b.id) and saved.id==b.id)
-                    if knownQuest then fallback("stale_native_quest");return end
+                    -- There is no safe way to reserve arbitrary live block
+                    -- coordinates: even non-quest blocks can follow our anchors.
+                    fallback(knownQuest and "stale_native_quest" or "mixed_native_blocks");return
                 end
             end
         end
     end
+    if #actual~=#entries then fallback("unmovable_native_block");return end
     if #actual == 0 then
         hideHeadings()
         for block in pairs(positions) do restorePosition(block) end
@@ -716,21 +722,8 @@ local function renderLayout(tracker, fromNative)
     local headerGap = readable(tracker.fromHeaderOffsetY) and tracker.fromHeaderOffsetY
     headerGap = type(headerGap) == "number" and math.max(0, -headerGap) or 10
     local y, headingsUsed, visible, lastDrawn = headerGap, 0, {}, startIndex - 1
-    local managed = {}
-    for _, e in ipairs(actual) do managed[e.block]=true end
-    if type(tracker.usedBlocks)=="table" then
-        for _, blocks in pairs(tracker.usedBlocks) do
-            for _, b in pairs(blocks) do
-                if b.used==true and not managed[b] and safe(b.IsShown,b)==true then
-                    local top, h=safe(b.GetTop,b),safe(b.GetHeight,b)
-                    local contentTop=safe(content.GetTop,content)
-                    if type(top)=="number" and type(h)=="number" and type(contentTop)=="number" then
-                        y=math.max(y,contentTop-top+h+questGap)
-                    end
-                end
-            end
-        end
-    end
+    -- The initial offset is either the configured native gap or a verified
+    -- original slot. Never read GetTop() from unmanaged blocks here.
     if nativeSlots then y=nativeSlots[1] end
     local baseView=viewHeight
     if nativeExtent then baseView=math.max(baseView,nativeExtent) end
@@ -958,6 +951,7 @@ local function installHooks()
     if tracker then
         observeNative(tracker,"MarkDirty","quest.MarkDirty")
         observeNative(tracker,"BeginLayout","quest.BeginLayout")
+        observeNative(tracker.parentContainer,"MarkDirty","container.MarkDirty")
         observeNative(tracker.parentContainer,"Update","container.Update")
     end
     if ns.HeaderSpace then
@@ -1267,7 +1261,21 @@ function Zones.GetDiagnosticState()
         for zone, value in pairs(saved) do if value == true then collapsed[#collapsed + 1] = zone end end
         table.sort(collapsed)
     end
-    return {index=scrollIndex, last=scrollLast, rows=scrollRows and #scrollRows or 0,
+    local questDirty,containerDirty
+    if not unsafe() then
+        local tracker=_G.QuestObjectiveTracker
+        if tracker then
+            questDirty=safe(tracker.IsDirty,tracker)
+            local parent=tracker.parentContainer
+            if parent then
+                local d=parent.dirty
+                if d==nil then containerDirty=false
+                elseif readable(d) and type(d)=="boolean" then containerDirty=d end
+            end
+        end
+    end
+    return {questDirty=questDirty,containerDirty=containerDirty,
+        index=scrollIndex, last=scrollLast, rows=scrollRows and #scrollRows or 0,
         key=scrollKey, query=searchQuery, native=nativeWatches, watches=totalWatches,
         auxiliary=auxiliary, geometry=geometry, collapsed=collapsed,
         viewport=lastViewport, contentHeight=lastContentHeight,

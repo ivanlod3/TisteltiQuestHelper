@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.59 — 2026-11-28
+
+- Remove live unmanaged-block offsets from custom geometry, including the external predecessor path in native slot recovery.
+- Use native presentation when mixed native blocks cannot be measured safely; clear stale presentation metrics on fallback.
+- Report native quest/container dirty state and container MarkDirty completions without modifying Blizzard's scheduler.
+
 ## 0.7.58 — 2026-11-28
 
 - Fall back to native presentation when a stale quest block is no longer in the watch list, or a nonempty page cannot draw any row.
