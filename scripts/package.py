@@ -22,7 +22,7 @@ def build():
     for name in payload:
         assert (ADDON/name).is_file() and not (ADDON/name).is_symlink(), name
     assert (ADDON/'LICENSE.txt').read_bytes() == (ROOT/'LICENSE').read_bytes()
-    assert ('addon=' + version) in (ADDON/'QuestHelper_Diagnostics.lua').read_text()
+    assert ('addon=' + version) in (ADDON/'QuestHelper_Diagnostics.lua').read_text(), f'Diagnostic version must match TOC version {version}'
     # NativeCapacity is a read-only viewport; no independent version/banner.
     assert 'function View.GetViewHeight' in (ADDON/'QuestHelper_NativeCapacity.lua').read_text()
     output = ROOT/'dist'; output.mkdir(exist_ok=True)

@@ -91,7 +91,7 @@ local blocks={}
 local function resetNative()
  local previous
  for _,id in ipairs(ids)do
-  local b=blocks[id];b:ClearAllPoints();b:SetPoint('TOP',previous or content,previous and 'BOTTOM' or 'TOP',0,-10)
+  local b=blocks[id];b:ClearAllPoints();b:SetPoint('TOP',previous or content,previous and 'BOTTOM' or 'TOP',0,previous and tracker.fromBlockOffsetY or tracker.fromHeaderOffsetY)
   b:SetPoint('LEFT',content,'LEFT',20,0)
   if id~=103 then b:SetPoint('RIGHT',content,'RIGHT',0,0)end
   b:Show();previous=b
@@ -199,7 +199,7 @@ assert(positions[blocks[101]][1][5]==-10)
 -- Los anclajes laterales siguen respondiendo al ancho del padre.
 content.width=300;render(tracker,false);checkGeometry()
 -- Un layout nativo real sustituye la captura guardada, incluida la separacion.
-resetNative();tracker.fromBlockOffsetY=-14;tracker:EndLayout();checkGeometry()
+tracker.fromBlockOffsetY=-14;resetNative();tracker:EndLayout();checkGeometry()
 state=ns.TrackerZones.GetDiagnosticState();assert(state.geometry[2].y==state.geometry[1].y+state.geometry[1].height+14)
 -- Buscador real: usar el handler instalado en el EditBox.
 local search;for _,f in ipairs(frames)do if f.kind=='EditBox'then search=f end end
@@ -266,8 +266,19 @@ headings[1].frame.scripts.OnClick();assert(#ns.TrackerZones.GetDiagnosticState()
 assert(not item:IsShown(),"external item floated after fold")
 assert(not initiallyHidden:IsShown() and child:IsShown() and protected:IsShown(),"native hidden/child/protected item changed")
 local stable=writes;tracker:EndLayout();assert(writes==stable,"redundant item visibility writes")
--- Native can show the same owned button again while the zone is folded.
-show(item);tracker:EndLayout();assert(not item:IsShown(),"native rebuild exposed folded item")
+-- Simulate a genuine next-frame timer, not the synchronous default mock.
+-- A native rebuild must restore visibility before any queued callback runs.
+local immediateTimer=C_Timer.After
+local pending={}
+C_Timer.After=function(_,f)pending[#pending+1]=f end
+resetNative()
+show(item)
+tracker:EndLayout()
+assert(#pending==0,"native EndLayout scheduled a deferred presentation")
+assert(#ns.TrackerZones.GetDiagnosticState().geometry==0,"folded rows rendered before next frame")
+for _,id in ipairs(ids)do assert(not blocks[id]:IsShown(),"native rebuild exposed folded row "..id)end
+assert(not item:IsShown(),"native rebuild exposed folded item")
+C_Timer.After=immediateTimer
 headings[1].frame.scripts.OnClick();assert(#ns.TrackerZones.GetDiagnosticState().geometry>0)
 assert(item:IsShown() and not initiallyHidden:IsShown(),"unfold must only restore addon-hidden items")
 search:SetText('Dos');assert(not item:IsShown(),"search exposed filtered item")
@@ -303,6 +314,63 @@ opts.trackerZoneSections=true;resetNative();render(tracker,true)
 local old=blocks[106];old.id=999;old.used=false;local w=old.writes
 opts.trackerZoneSections=false;render(tracker,false);assert(old.writes==w,'se modifico un bloque liberado')
 old.id=106;old.used=true
+-- Exact-fit native list: sorting alone must not add a trailing quest gap.
+local oldHeight,oldAvailable,oldGap=tracker.height,tracker.availableHeight,tracker.fromBlockOffsetY
+tracker.fromBlockOffsetY=-10
+local exact=10
+for i,id in ipairs(ids) do exact=exact+blocks[id].height+(i>1 and 10 or 0) end
+tracker.height=26+exact;tracker.availableHeight=tracker.height
+opts.trackerZoneSections=false
+ns.TrackerSort.IsActive=function()return true end
+local oldOrder=ns.TrackerSort.Order
+ns.TrackerSort.Order=function(a)table.sort(a,function(x,y)return x.id>y.id end)end
+resetNative();render(tracker,true)
+local exactState=ns.TrackerZones.GetDiagnosticState()
+assert(exactState.contentHeight==exact and exactState.viewport==exact,'exact native extent mismatch')
+assert(#exactState.geometry==#ids and exactState.geometry[1].id==ids[#ids],'sorting clipped an exact-fit native list')
+assert(not tracker:IsMouseWheelEnabled(),'sorting enabled unnecessary scroll')
+assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'last row should end at viewport edge')
+-- A live client can report a smaller viewport than the visible native chain.
+-- Reordering must preserve the chain's extent, not hide the last block.
+tracker.height=tracker.height-3;tracker.availableHeight=tracker.height
+resetNative();render(tracker,true)
+exactState=ns.TrackerZones.GetDiagnosticState()
+assert(ns.NativeCapacity.GetViewHeight(tracker)==exact-3,'native rect discrepancy not reproduced')
+assert(exactState.viewport==exact and exactState.contentHeight==exact,'verified native footprint not used')
+assert(#exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),'native sorting paged a visible block')
+assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'native extent not preserved')
+-- Preserve the original slot spacing, even when it differs from the settings.
+resetNative();blocks[ids[1]]:SetPoint('TOP',content,'TOP',0,-7)
+blocks[ids[2]]:SetPoint('TOP',blocks[ids[1]],'BOTTOM',0,-13)
+render(tracker,true);exactState=ns.TrackerZones.GetDiagnosticState()
+assert(#exactState.geometry==#ids and exactState.geometry[1].y==7,'native first slot offset lost')
+assert(exactState.geometry[2].y==7+exactState.geometry[1].height+13,'native second slot offset lost')
+assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'native footprint changed')
+tracker.height=26+exact;tracker.availableHeight=tracker.height
+-- Same geometry, plus one header: exact fit must also work with grouping.
+opts.trackerZoneSections=true;tracker.height=tracker.height+27;tracker.availableHeight=tracker.height
+resetNative();render(tracker,true)
+exactState=ns.TrackerZones.GetDiagnosticState()
+assert(exactState.contentHeight==exact+27 and #exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),'grouped exact fit clipped')
+-- Reproduce the reported three-row class of defect: native footprint is
+-- larger than the computed viewport, yet the full extra header cost fits.
+tracker.height=26+exact-3;tracker.availableHeight=tracker.height+27
+local applied=0
+ns.HeaderSpace={
+ GetApplied=function()return applied end,
+ Apply=function(_,wanted,extent)
+  assert(extent==exact or wanted==0,"native footprint lost in grouped layout")
+  applied=wanted
+ end}
+resetNative();render(tracker,true)
+exactState=ns.TrackerZones.GetDiagnosticState()
+assert(applied==27,"full heading cost must be requested from native footprint")
+assert(exactState.contentHeight==exact+27 and exactState.viewport>=exact+27,"grouped viewport did not preserve native footprint plus granted headings")
+assert(#exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),"grouped native footprint lost a mission")
+ns.HeaderSpace=nil
+opts.trackerZoneSections=false;ns.TrackerSort.IsActive=function()return false end;ns.TrackerSort.Order=oldOrder
+tracker.height,tracker.availableHeight,tracker.fromBlockOffsetY=oldHeight,oldAvailable,oldGap
+render(tracker,false)
 -- Geometria ajena desconocida: devolver layout original, sin aplanarla.
 resetNative();blocks[101]:ClearAllPoints();blocks[101]:SetPoint('TOPLEFT',content,'TOPLEFT',33,-12)
 opts.trackerZoneSections=true;render(tracker,true)

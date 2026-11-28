@@ -458,7 +458,50 @@ local function collectRendered(tracker)
     nativeWatches = #result
     return result
 end
-local function render(tracker, fromNative)
+-- Pure sorting permutes the blocks in the original native chain, not a
+-- second, estimated viewport. Recover the native slot gaps from the saved
+-- anchors, independent of current addon placement and quest order.
+local function nativeSortSlots(tracker,content,actual,rects)
+    local following,managed={},{}
+    for _,e in ipairs(actual) do managed[e.block]=true end
+    local first,firstGap
+    for _,e in ipairs(actual) do
+        local b=e.block
+        local a=positions[b][rects[b].top]
+        local prev,rel,gap=a[2],a[3],-a[5]
+        if type(gap)~="number" or gap~=gap or gap<0 or gap>6000 then return end
+        if managed[prev] then
+            if rel~="BOTTOM" or following[prev] or prev==b then return end
+            following[prev]={block=b,gap=gap}
+        else
+            if first then return end
+            if prev==content and rel=="TOP" then
+                firstGap=gap
+            elseif rel=="BOTTOM" and safe(prev.GetParent,prev)==content
+                and readable(prev.used) and prev.used==true and safe(prev.IsShown,prev)==true then
+                local ct,pt,ph=safe(content.GetTop,content),safe(prev.GetTop,prev),safe(prev.GetHeight,prev)
+                if type(ct)~="number" or type(pt)~="number" or type(ph)~="number" then return end
+                firstGap=ct-pt+ph+gap
+            else return end
+            first=b
+        end
+    end
+    if not first or type(firstGap)~="number" or firstGap<0 or firstGap>6000 then return end
+    local gaps,seen={firstGap},{}
+    local current=first
+    for i=1,#actual do
+        if not current or seen[current] then return end
+        seen[current]=true
+        local nextSlot=following[current]
+        if i==#actual then
+            if nextSlot or (tracker.lastBlock and tracker.lastBlock~=current) then return end
+        elseif not nextSlot then return
+        else gaps[i+1]=nextSlot.gap end
+        current=nextSlot and nextSlot.block
+    end
+    return gaps
+end
+local function renderLayout(tracker, fromNative)
     if applying or unsafe() or not tracker or not tracker.ContentsFrame then return end
     if ns.TurnInFilter and ns.TurnInFilter.IsSwapping
         and ns.TurnInFilter.IsSwapping() then return end
@@ -482,6 +525,7 @@ local function render(tracker, fromNative)
     local content = tracker.ContentsFrame
     local wantZones = option("trackerZoneSections")
     local wantOrder = ns.TrackerSort and ns.TrackerSort.IsActive and ns.TrackerSort.IsActive() or false
+    local sortOnly=wantOrder and not wantZones and searchQuery==""
     if not wantZones and not wantOrder and searchQuery == "" then
         hideHeadings()
         for block in pairs(positions) do restorePosition(block) end
@@ -560,6 +604,32 @@ local function render(tracker, fromNative)
         nativeRects[b] = {width = w, height = h, top = top, left = left}
     end
 
+    local nativeSlots,nativeExtent
+    local questCount=0
+    for _,row in ipairs(rows) do if row.type=="quest" then questCount=questCount+1 end end
+    -- Full lists with headings have the same native footprint as pure sorting.
+    -- Use the same proven slot geometry before adding any heading allowance.
+    if searchQuery=="" and questCount==#actual and #actual==#entries then
+        nativeSlots=nativeSortSlots(tracker,content,actual,nativeRects)
+        if nativeSlots then
+            nativeExtent=0
+            for i,e in ipairs(actual) do
+                nativeExtent=nativeExtent+nativeSlots[i]+nativeRects[e.block].height
+            end
+        end
+    end
+    if sortOnly then
+        if not nativeSlots then
+            -- Unknown or mixed geometry: leave all original quests visible.
+            hideHeadings()
+            for block in pairs(positions) do restorePosition(block) end
+            scrollRows,scrollIndex,scrollKey,scrollLast,lastGeometry=nil,1,nil,0,{}
+            if configureWheel then configureWheel(false) end
+            applying=false
+            if ns.Perf then ns.Perf.Count("layout.sort.native_fallback") end
+            return
+        end
+    end
     -- Solo se cuentan bloques existentes, usados y con el mismo ID.
     local paging = false
     if fromNative and #actual ~= totalWatches and not warnedIncomplete then
@@ -568,7 +638,8 @@ local function render(tracker, fromNative)
             totalWatches .. " misiones. El scroll solo recorre las filas nativas disponibles.")
     end
     if #actual == totalWatches then warnedIncomplete=false end
-    local viewHeight = ns.NativeCapacity and ns.NativeCapacity.GetViewHeight(tracker)
+    local ownExtra=ns.HeaderSpace and ns.HeaderSpace.GetApplied(tracker) or 0
+    local viewHeight = ns.NativeCapacity and ns.NativeCapacity.GetViewHeight(tracker,ownExtra)
     if viewHeight == nil then
         -- availableHeight es solo lectura; nunca se escribe en Edit Mode.
         local candidate = readable(tracker.availableHeight) and tracker.availableHeight
@@ -623,19 +694,45 @@ local function render(tracker, fromNative)
             end
         end
     end
+    if nativeSlots then y=nativeSlots[1] end
+    local baseView=viewHeight
+    if nativeExtent then baseView=math.max(baseView,nativeExtent) end
     -- Measure the complete presentation before placing any custom rows.
-    local needed, seenHeadings=y,0
-    for _,row in ipairs(rows) do
+    local needed, seenHeadings, headerExtra=y,0,0
+    local questOrdinal=0
+    local rowGaps={}
+    for i,row in ipairs(rows) do
         if row.type=="heading" then
-            needed=needed+HEADER_HEIGHT+HEADER_BOTTOM_GAP+(seenHeadings==0 and 0 or HEADER_TOP_GAP)
+            local cost=HEADER_HEIGHT+HEADER_BOTTOM_GAP+(seenHeadings==0 and 0 or HEADER_TOP_GAP)
+            headerExtra=headerExtra+cost
+            needed=needed+cost
             seenHeadings=seenHeadings+1
         else
             local rect=nativeRects[row.entry.block]
-            needed=needed+rect.height+questGap
+            questOrdinal=questOrdinal+1
+            rowGaps[i]=nativeSlots and (nativeSlots[questOrdinal+1] or 0) or questGap
+            needed=needed+rect.height+rowGaps[i]
         end
     end
+    -- The native tracker adds questGap BEFORE each subsequent block, never
+    -- after the last quest. Our cursor includes that gap for the next row;
+    -- it must not be counted in the final visible extent.
+    if not nativeSlots and rows[#rows] and rows[#rows].type=="quest" then needed=needed-questGap end
     lastContentHeight=needed
-    paging=needed>viewHeight
+    if ns.HeaderSpace then
+        -- Only compensate the heading cost actually needed, not hidden quests.
+        ns.HeaderSpace.Apply(tracker,math.min(headerExtra,math.max(0,needed-baseView)),nativeExtent)
+        local applied=ns.HeaderSpace.GetApplied(tracker) or 0
+        -- A proven native footprint is the baseline, not an estimate from
+        -- the frame rectangle. Only the granted heading allowance extends it.
+        viewHeight=math.max(ns.NativeCapacity.GetViewHeight(tracker) or viewHeight,baseView+applied)
+    else
+        viewHeight=baseView
+    end
+    lastViewport=viewHeight
+    -- Pure sorting never pages. Grouping still obeys the bounded allowance.
+    paging=not sortOnly and needed>viewHeight+0.001
+    if sortOnly and nativeSlots and ns.Perf then ns.Perf.Count("layout.sort.native_slots") end
     local fullView=viewHeight
     -- Overflow owns wheel input only while needed. No page buttons in the
     -- normal path; retain a small navigation fallback if a foreign handler
@@ -648,7 +745,7 @@ local function render(tracker, fromNative)
     if paging then
         for _,row in ipairs(rows) do
             if row.type=="quest" then
-                local h=nativeRects[row.entry.block].height+questGap
+                local h=nativeRects[row.entry.block].height
                 if y+h+(wantZones and HEADER_HEIGHT+HEADER_BOTTOM_GAP+HEADER_TOP_GAP or 0)>viewHeight then
                     hideHeadings()
                     for block in pairs(positions) do restorePosition(block) end
@@ -707,7 +804,7 @@ local function render(tracker, fromNative)
         local rect = not isHeading and nativeRects[row.entry.block]
         local required = isHeading and (HEADER_HEIGHT + HEADER_BOTTOM_GAP +
             (headingsUsed == 0 and 0 or HEADER_TOP_GAP))
-            or (rect and rect.height + questGap or 0)
+            or (rect and rect.height or 0)
         if paging and viewHeight and y + required > viewHeight then
             break
         end
@@ -716,7 +813,7 @@ local function render(tracker, fromNative)
             local nextRow = rows[i + 1]
             local nextRect = nextRow and nextRow.type == "quest"
                 and nativeRects[nextRow.entry.block]
-            if paging and nextRect and y + required + nextRect.height + questGap > viewHeight then
+            if paging and nextRect and y + required + nextRect.height > viewHeight then
                 break
             end
             drawHeading(row.zone)
@@ -744,7 +841,7 @@ local function render(tracker, fromNative)
             visible[b] = true
             lastGeometry[#lastGeometry + 1] = {id = row.entry.id, y = y,
                 width = rect.width, height = rect.height}
-            y = y + rect.height + questGap
+            y = y + rect.height + (rowGaps[i] or questGap)
         end
         lastDrawn = i
     end
@@ -766,6 +863,13 @@ local function render(tracker, fromNative)
     end
     applying = false
     if ns.Diagnostics then ns.Diagnostics.Capture("after-addon") end
+    return true
+end
+local function render(tracker,fromNative)
+    if applying or unsafe() then return end
+    if not renderLayout(tracker,fromNative) and ns.HeaderSpace then
+        ns.HeaderSpace.Apply(tracker,0)
+    end
 end
 refreshVisual = function(fromNative, origins)
     if applying or unsafe() then return end
@@ -795,14 +899,28 @@ refreshVisual = function(fromNative, origins)
 end
 function Zones.HandlesRecent() return hooked end
 local function installHooks()
-    if hooked or type(hooksecurefunc) ~= "function" then return end
     local tracker = _G.QuestObjectiveTracker
+    if ns.HeaderSpace then
+        ns.HeaderSpace.Initialize(tracker,function() refreshVisual(false,"native.header_space") end)
+    end
+    if hooked or type(hooksecurefunc) ~= "function" then return end
     if not tracker or type(tracker.GetExistingBlock) ~= "function" then return end
     local method = type(tracker.EndLayout) == "function" and "EndLayout"
         or (type(tracker.LayoutContents) == "function" and "LayoutContents")
     if not method then return end
     local ok = pcall(hooksecurefunc, tracker, method, function(self)
-        if not unsafe() then scheduleVisual(true,"native."..method) end
+        if unsafe() or applying then return end
+        if method == "EndLayout" then
+            -- Blizzard has already built and sized the blocks. Restore the
+            -- presentation in this same call stack, before a frame can draw
+            -- the temporary native order/visibility. Do not request a layout.
+            if ns.Perf then ns.Perf.Count("request.source.native."..method) end
+            refreshVisual(true,"native."..method)
+        else
+            -- LayoutContents runs before EndLayout; older clients need the
+            -- deferred path so unused blocks are released first.
+            scheduleVisual(true,"native."..method)
+        end
     end)
     if ok then hooked = true end
 end
@@ -991,6 +1109,7 @@ scheduleVisual = function(fromNative, source)
     else flush() end
 end
 function Zones.Initialize()
+    if ns.TrackerAccordion then ns.TrackerAccordion.Initialize(false) end
     installHooks()
     makeSearch()
     configureWheel()
@@ -1087,6 +1206,7 @@ eventFrame:SetScript("OnEvent", function(_, event)
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
+        if ns.TrackerAccordion then ns.TrackerAccordion.Initialize(true) end
         local wasHooked=hooked
         cacheDirty=true
         searchCorpus={}
@@ -1094,6 +1214,7 @@ eventFrame:SetScript("OnEvent", function(_, event)
         -- Do not render again if the native hook is already installed.
         if not wasHooked then scheduleVisual(false,"bootstrap") end
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if ns.TrackerAccordion then ns.TrackerAccordion.Initialize(true) end
         -- Combat can suppress a native callback. Restore presentation once.
         installHooks()
         if not unsafe() then scheduleVisual(true,"safety.combat_end") end

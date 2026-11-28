@@ -39,6 +39,12 @@ function Perf.BuildReport()
             for _,key in ipairs({"enabled","reason","base","expanded","view","trackerHeight","clampBottom","baselineBottom","tripped"}) do append("capacity."..key,state[key]) end
         else append("capacity.error",state) end
     end
+    if ns.HeaderSpace and ns.HeaderSpace.GetState then
+        local ok,state=pcall(ns.HeaderSpace.GetState,_G.QuestObjectiveTracker)
+        if ok and type(state)=="table" then
+            for _,key in ipairs({"requested","applied","limit","nativeExtent","reason"}) do append("headers."..key,state[key]) end
+        end
+    end
     if ns.TrackerZones and ns.TrackerZones.GetDiagnosticState then
         local ok,state=pcall(ns.TrackerZones.GetDiagnosticState)
         if ok and type(state)=="table" then

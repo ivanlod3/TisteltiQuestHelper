@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.56 — 2026-11-28
+
+- Grouped complete lists reuse the verified native quest footprint and add only the granted header height.
+- Bound the allowance against the larger of the physical native module and the verified native footprint.
+- Expose requested, granted, limit, native extent and reason in performance diagnostics.
+
+## 0.7.55 — 2026-11-28
+
+- Preserve the original native quest footprint when only sorting; do not page already-built native blocks.
+- Fall back to the native order if the original chain cannot be verified.
+
+## 0.7.54 — 2026-11-28
+
+Experimental branch; pending real-client validation.
+
+- Preserve immediate quest presentation after native layout.
+- Use native collapse calls to switch between quests and professions.
+- Bound additional heading height by available space; no parent capacity writes.
+- Exclude trailing quest spacing from full-list and page fit checks, preserving native inter-row spacing.
+- Align diagnostic and TOC versions.
+
 ## 0.7.52 — 2026-11-22
 
 First public package of the tested local G8 build.
