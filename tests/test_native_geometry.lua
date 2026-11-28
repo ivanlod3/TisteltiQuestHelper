@@ -91,7 +91,7 @@ local blocks={}
 local function resetNative()
  local previous
  for _,id in ipairs(ids)do
-  local b=blocks[id];b:ClearAllPoints();b:SetPoint('TOP',previous or content,previous and 'BOTTOM' or 'TOP',0,-10)
+  local b=blocks[id];b:ClearAllPoints();b:SetPoint('TOP',previous or content,previous and 'BOTTOM' or 'TOP',0,previous and tracker.fromBlockOffsetY or tracker.fromHeaderOffsetY)
   b:SetPoint('LEFT',content,'LEFT',20,0)
   if id~=103 then b:SetPoint('RIGHT',content,'RIGHT',0,0)end
   b:Show();previous=b
@@ -199,7 +199,7 @@ assert(positions[blocks[101]][1][5]==-10)
 -- Los anclajes laterales siguen respondiendo al ancho del padre.
 content.width=300;render(tracker,false);checkGeometry()
 -- Un layout nativo real sustituye la captura guardada, incluida la separacion.
-resetNative();tracker.fromBlockOffsetY=-14;tracker:EndLayout();checkGeometry()
+tracker.fromBlockOffsetY=-14;resetNative();tracker:EndLayout();checkGeometry()
 state=ns.TrackerZones.GetDiagnosticState();assert(state.geometry[2].y==state.geometry[1].y+state.geometry[1].height+14)
 -- Buscador real: usar el handler instalado en el EditBox.
 local search;for _,f in ipairs(frames)do if f.kind=='EditBox'then search=f end end
