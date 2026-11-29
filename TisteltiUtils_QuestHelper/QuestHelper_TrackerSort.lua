@@ -11,7 +11,8 @@ local modes = {
     zone_level_asc = true, zone_level_desc = true, name = true,
 }
 local function readable(v)
-    return v ~= nil and (not issecretvalue or not issecretvalue(v))
+    return (not issecretvalue or not issecretvalue(v)) and v ~= nil
+        and (type(v) ~= "table" or not canaccesstable or canaccesstable(v))
 end
 local function safe(fn, ...)
     if type(fn) ~= "function" then return nil end

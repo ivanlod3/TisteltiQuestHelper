@@ -34,6 +34,7 @@ local function node(kind,parent)
  function n:GetFontObject()return {}end
  function n:IsProtected()return self.protected or false end
  function n:GetParent()return self.parent end
+ function n:GetChildren()local out={};for _,f in ipairs(frames)do if f.parent==self and f.kind~='font' and f.kind~='texture' and f.kind~='title' and f.kind~='objective' then out[#out+1]=f end end;return unpack(out) end
  function n:SetText(t)self.text=t;if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self)end end
  function n:GetText()return self.text or ''end
  function n:GetStringHeight()return 12 end
@@ -303,24 +304,40 @@ headings[1].frame.scripts.OnClick();assert(not item:IsShown())
 opts.trackerZoneSections=false;render(tracker,false)
 assert(item:IsShown() and not initiallyHidden:IsShown(),"disable failed to restore owned visibility")
 opts.trackerZoneSections=true;TisteltiQuestHelperCharDB.trackerFoldedZones={};resetNative();render(tracker,true)
--- No escribir ni mover en combate.
+-- Combat entry does not freeze safe presentation; simulate actual native rebuilds.
 local combatEvents
 for _,frame in ipairs(frames) do if frame.scripts.OnEvent then combatEvents=frame.scripts.OnEvent;break end end
 assert(combatEvents,"missing tracker event handler")
-local writes=blocks[101].writes
+blocks[104].ItemButton=nil
 local height=tracker:GetHeight()
-local frozenIndex=ns.TrackerZones.GetDiagnosticState().index
 assert(headings[1].frame:IsShown(),"expected visible heading before combat")
 combat=true;combatEvents(nil,"PLAYER_REGEN_DISABLED")
-assert(headings[1].frame:IsShown(),"combat entry removed frozen headings")
+assert(headings[1].frame:IsShown(),"combat entry hid headings")
+resetNative();tracker:EndLayout()
+assert(headings[1].frame:IsShown() and blocks[101]:Anchor("TOPLEFT"),"safe native combat rebuild not decorated")
+local stable=blocks[101].writes
+tracker:EndLayout()
+assert(blocks[101].writes==stable,"redundant combat anchor writes")
 headings[1].frame.scripts.OnClick()
-tracker.scripts.OnMouseWheel(tracker,-1)
-assert(ns.TrackerZones.GetDiagnosticState().index==frozenIndex and blocks[101].writes==writes,"combat interaction changed presentation")
+assert(#ns.TrackerZones.GetDiagnosticState().geometry==0,"safe combat fold did not apply")
+headings[1].frame.scripts.OnClick()
+assert(#ns.TrackerZones.GetDiagnosticState().geometry>0,"safe combat unfold did not apply")
+-- A protected external button rejects the entire native layout transaction.
+blocks[104].ItemButton=protected
+resetNative();local before=blocks[101].writes;local protectedWrites=protected.writes
 tracker:EndLayout()
-assert(not headings[1].frame:IsShown(),"native combat layout left stale heading")
-assert(blocks[101].writes==writes and tracker:GetHeight()==height,"combat native callback mutated geometry")
-tracker:EndLayout()
-assert(not headings[1].frame:IsShown() and blocks[101].writes==writes,"repeated combat repaint modified layout")
+assert(blocks[101].writes==before and protected.writes==protectedWrites,"restricted combat layout partially wrote anchors")
+assert(not headings[1].frame:IsShown(),"stale overlay after rejected native layout")
+blocks[104].ItemButton=nil
+resetNative();tracker:EndLayout()
+assert(headings[1].frame:IsShown(),"safe layout did not recover within combat")
+-- Protected descendants must also reject an otherwise unprotected quest block.
+child.protected=true
+resetNative();before=blocks[101].writes;tracker:EndLayout()
+assert(blocks[101].writes==before,"protected descendant did not block presentation")
+child.protected=false
+resetNative();tracker:EndLayout()
+assert(headings[1].frame:IsShown() and tracker:GetHeight()==height,"combat layout altered native height")
 combat=false;combatEvents(nil,"PLAYER_REGEN_ENABLED")
 assert(headings[1].frame:IsShown(),"combat exit did not restore headings")
 -- Apagar las funciones restaura la cadena nativa, no anclajes propios.

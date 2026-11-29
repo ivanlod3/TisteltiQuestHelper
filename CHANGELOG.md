@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.60 — 2026-11-29
+
+- Experiment: apply safe quest block presentation during combat instead of freezing headings on entry. Preflight protected frames, ancestors, anchors, descendants and quest item buttons; reject ambiguous layouts before writing anchors.
+- Retain native height modifier, accordion and structural search/input restrictions until their combat side effects are verified. Defer recovery when needed; do not request native layouts.
+- Add regression coverage for genuine native combat rebuilds, folding and protected dependencies. Pending validation in WoW Forever.
+
 ## 0.7.59 — 2026-11-28
 
 - Remove live unmanaged-block offsets from custom geometry, including the external predecessor path in native slot recovery.

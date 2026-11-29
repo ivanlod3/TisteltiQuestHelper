@@ -17,7 +17,7 @@ local wheelHooked, wheelTracker, oldWheelEnabled = false, nil, nil
 local scrollIndex, scrollKey, scrollRows, scrollLast, totalWatches, nativeWatches = 1, nil, nil, 0, 0, 0
 local lastGeometry = {}
 local warnedIncomplete = false
-local combatFrozen = false
+local pendingCombat = false
 local observedNative = setmetatable({}, {__mode="k"})
 -- Las capturas de anclajes solo son nativas si Blizzard ha sustituido las
 -- coordenadas impuestas en el render anterior. Evita guardar nuestro propio
@@ -39,16 +39,20 @@ local resumeSearch
 local HEADER_HEIGHT, HEADER_TOP_GAP, HEADER_BOTTOM_GAP = 18, 9, 9
 
 local function readable(v)
-    return v ~= nil and (not issecretvalue or not issecretvalue(v))
+    return (not issecretvalue or not issecretvalue(v)) and v ~= nil
+        and (type(v) ~= "table" or not canaccesstable or canaccesstable(v))
 end
 local function safe(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, ...)
     if ok and readable(value) then return value end
 end
+local function inCombat()
+    return type(InCombatLockdown)=="function" and safe(InCombatLockdown)~=false
+end
+-- Structural/native APIs remain restricted until their combat safety is proven.
 local function unsafe()
-    if combatFrozen then return true end
-    if type(InCombatLockdown) == "function" and InCombatLockdown() then return true end
+    if inCombat() then return true end
     local check = C_Secrets and C_Secrets.ShouldAurasBeSecret
     if type(check) == "function" and safe(check) ~= false then return true end
     return false
@@ -86,7 +90,7 @@ local function lower(text)
     return text
 end
 local function refreshZoneCache()
-    if not cacheDirty or unsafe() then return end
+    if not cacheDirty then return end
     cacheDirty = false
     if ns.Perf then ns.Perf.Count("scan.zones") end
     local result, current = {}, "Otras misiones"
@@ -121,11 +125,90 @@ local function findZone(id)
     end
     return "Otras misiones"
 end
+-- Check explicit/inherited protection and readable parent/anchor dependencies.
+-- Do not infer permission from a successful pcall of a mutator.
+local function frameSafe(frame,seen,depth)
+    if not readable(frame) or depth>32 then return false end
+    if seen[frame] then return true end
+    seen[frame]=true
+    if safe(frame.IsProtected,frame)~=false or type(frame.GetParent)~="function"
+        or type(frame.GetNumPoints)~="function" or type(frame.GetPoint)~="function" then return false end
+    local ok,parent=pcall(frame.GetParent,frame)
+    if not ok or (issecretvalue and issecretvalue(parent)) then return false end
+    if parent~=nil and not frameSafe(parent,seen,depth+1) then return false end
+    local count=safe(frame.GetNumPoints,frame)
+    if type(count)~="number" or count<0 or count>16 then return false end
+    for i=1,count do
+        local got,p,rel,rp,x,y=pcall(frame.GetPoint,frame,i)
+        if not got or not readable(p) or not readable(x) or not readable(y)
+            or (issecretvalue and (issecretvalue(rel) or issecretvalue(rp))) then return false end
+        if rel~=nil and not frameSafe(rel,seen,depth+1) then return false end
+    end
+    return true
+end
+local function subtreeSafe(frame,seen,childrenSeen,depth)
+    if depth>16 or not frameSafe(frame,seen,0) then return false end
+    if childrenSeen[frame] then return true end
+    childrenSeen[frame]=true
+    if type(frame.GetChildren)~="function" then return false end
+    local children={pcall(frame.GetChildren,frame)}
+    if children[1]~=true or #children>257 then return false end
+    for i=2,#children do
+        if not subtreeSafe(children[i],seen,childrenSeen,depth+1) then return false end
+    end
+    return true
+end
 local function canMove(frame)
-    if not frame or unsafe() then return false end
-    -- These blocks must be movable without touching protected UI elements.
-    if type(frame.IsProtected) == "function" and safe(frame.IsProtected, frame) == true then return false end
-    return type(frame.SetPoint) == "function" and type(frame.ClearAllPoints) == "function"
+    if not readable(frame) then return false end
+    if type(frame.IsProtected)=="function" and safe(frame.IsProtected,frame)~=false then return false end
+    if inCombat() and not frameSafe(frame,{},0) then return false end
+    return type(frame.SetPoint)=="function" and type(frame.ClearAllPoints)=="function"
+end
+-- Full preflight before any presentation write. In combat, a single
+-- unverifiable dependency rejects the layout instead of partially moving rows.
+local function combatPreflight(tracker)
+    if not readable(tracker) or not readable(tracker.ContentsFrame) then return false,"tracker" end
+    local seen,childrenSeen={},{}
+    if not frameSafe(tracker,seen,0) or not frameSafe(tracker.ContentsFrame,seen,0) then return false,"container" end
+    local function blockSafe(b)
+        if not subtreeSafe(b,seen,childrenSeen,0) then return false end
+        local item=questItem(b)
+        if item and not subtreeSafe(item,seen,childrenSeen,0) then return false end
+        for _,a in ipairs(positions[b] or {}) do
+            if not frameSafe(a[2],seen,0) then return false end
+        end
+        return true
+    end
+    local count=safe(Q and Q.GetNumQuestWatches)
+    if type(count)~="number" or count<0 or count>100 then return false,"watches" end
+    for i=1,count do
+        local id=safe(Q.GetQuestIDForQuestWatchIndex,i)
+        if type(id)~="number" or id<=0 then return false,"watch-id" end
+        local b=safe(tracker.GetExistingBlock,tracker,id)
+        if b and (not readable(b.id) or not readable(b.used)
+            or (b.used==true and (b.id~=id or not blockSafe(b)))) then return false,"quest-block" end
+    end
+    for b in pairs(positions) do
+        if not readable(b.used) or not readable(b.id) then return false,"saved-block" end
+        if b.used==true and not blockSafe(b) then return false,"saved-dependency" end
+    end
+    local groups=tracker.usedBlocks
+    if issecretvalue and issecretvalue(groups) then return false,"used-blocks" end
+    if groups~=nil then
+        if not readable(groups) or type(groups)~="table" then return false,"used-blocks" end
+        for _,group in pairs(groups) do
+            if not readable(group) or type(group)~="table" then return false,"used-group" end
+            for _,b in pairs(group) do
+                if not readable(b) or not readable(b.used) then return false,"used-block" end
+                if b.used==true and not blockSafe(b) then return false,"used-dependency" end
+            end
+        end
+    end
+    for _,h in ipairs(headings) do
+        if not subtreeSafe(h.frame,seen,childrenSeen,0) then return false,"heading" end
+    end
+    if pager and not subtreeSafe(pager.frame,seen,childrenSeen,0) then return false,"pager" end
+    return true
 end
 local function readPosition(block)
     local count = safe(block.GetNumPoints, block)
@@ -135,7 +218,7 @@ local function readPosition(block)
         local ok, point, rel, relPoint, x, y = pcall(block.GetPoint, block, i)
         if not ok then return end
         if not readable(point) or not readable(rel) or not readable(x) or not readable(y) then return end
-        if relPoint ~= nil and not readable(relPoint) then return end
+        if issecretvalue and issecretvalue(relPoint) then return end
         anchors[#anchors + 1] = {point, rel, relPoint or point, x, y}
     end
     return anchors
@@ -146,7 +229,7 @@ end
 -- never touched. A recycled block or replaced button invalidates ownership.
 local function externalItem(block)
     local item=questItem(block)
-    if not item or unsafe() or safe(item.IsProtected,item)~=false then return end
+    if not item or not canMove(item) or safe(item.IsProtected,item)~=false then return end
     local parent=safe(item.GetParent,item)
     if not parent then return end
     local ancestor=parent
@@ -199,8 +282,7 @@ local function setQuestBlockVisible(block, visible)
 end
 local function itemSnapshot(block)
     local item = questItem(block)
-    if not item or (type(item.IsProtected) == "function"
-        and safe(item.IsProtected,item) ~= false) then return end
+    if not item or not canMove(item) then return end
     local anchors = readPosition(item)
     if not anchors then return end
     return {button=item, questID=block.id, parent=safe(item.GetParent,item), anchors=anchors,
@@ -271,7 +353,7 @@ local function nativeVerticalAnchor(block, content)
     if top and left then return top, left end
 end
 local function restorePosition(block)
-    if not canMove(block) then return end
+    if not canMove(block) or not readable(block.used) or not readable(block.id) then return end
     local anchors = positions[block]
     if anchors and (block.used ~= true or block.id ~= anchors.id) then
         positions[block], addonPlacement[block], hiddenByUs[block], hiddenItems[block] = nil, nil, nil, nil
@@ -292,8 +374,10 @@ local function restorePosition(block)
     syncQuestItem(block,itemBefore)
 end
 local function hideHeadings()
-    for _, head in ipairs(headings) do if safe(head.frame.IsShown,head.frame) == true then head.frame:Hide() end end
-    if pager and safe(pager.frame.IsShown,pager.frame)==true then pager.frame:Hide() end
+    for _, head in ipairs(headings) do
+        if canMove(head.frame) and safe(head.frame.IsShown,head.frame)==true then head.frame:Hide() end
+    end
+    if pager and canMove(pager.frame) and safe(pager.frame.IsShown,pager.frame)==true then pager.frame:Hide() end
 end
 local refreshVisual, scheduleVisual, configureWheel -- forward references for UI and native hooks
 local PAGER_HEIGHT=22
@@ -315,7 +399,7 @@ local function updatePager(content,view,needed,first,last,total)
             font:SetPoint("CENTER",b,"CENTER",0,0)
             font:SetText(text)
             b:SetScript("OnClick",function()
-                if unsafe() or not scrollRows then return end
+                if not scrollRows then return end
                 if step<0 and scrollIndex<=1 or step>0 and scrollLast>=#scrollRows then return end
                 scrollIndex=math.max(1,math.min(#scrollRows,scrollIndex+step))
                 scrollKey=nil
@@ -356,7 +440,8 @@ local function headingColor(text, arrow, highlighted)
     local r,g,b = 1, 0.82, 0
     if color and type(color.GetRGB) == "function" then
         local ok, a, c, d = pcall(color.GetRGB, color)
-        if ok and type(a) == "number" then r,g,b = a,c,d end
+        if ok and readable(a) and readable(c) and readable(d)
+            and type(a)=="number" and type(c)=="number" and type(d)=="number" then r,g,b=a,c,d end
     end
     text:SetTextColor(r,g,b)
     arrow:SetVertexColor(r,g,b)
@@ -388,17 +473,17 @@ local function heading(parent, index)
     record = {frame = button, text = text, arrow = arrow, hovered = false}
     headings[index] = record
     button:SetScript("OnEnter", function()
-        if unsafe() then return end
+        if not canMove(button) then return end
         record.hovered = true
         headingColor(text, arrow, true)
     end)
     button:SetScript("OnLeave", function()
-        if unsafe() then return end
+        if not canMove(button) then return end
         record.hovered = false
         headingColor(text, arrow, false)
     end)
     button:SetScript("OnClick", function()
-        if unsafe() or not record.zone then return end
+        if not record.zone or not canMove(button) then return end
         local current = folded()
         current[record.zone] = not current[record.zone] or nil
         refreshVisual(false, "ui.fold")
@@ -499,7 +584,8 @@ local function nativeSortSlots(tracker,content,actual,rects)
         seen[current]=true
         local nextSlot=following[current]
         if i==#actual then
-            if nextSlot or (tracker.lastBlock and tracker.lastBlock~=current) then return end
+            if nextSlot or (issecretvalue and issecretvalue(tracker.lastBlock))
+                or (tracker.lastBlock and tracker.lastBlock~=current) then return end
         elseif not nextSlot then return
         else gaps[i+1]=nextSlot.gap end
         current=nextSlot and nextSlot.block
@@ -507,7 +593,7 @@ local function nativeSortSlots(tracker,content,actual,rects)
     return gaps
 end
 local function renderLayout(tracker, fromNative)
-    if applying or unsafe() or not tracker or not tracker.ContentsFrame then return end
+    if applying or not tracker or not tracker.ContentsFrame then return end
     if ns.TurnInFilter and ns.TurnInFilter.IsSwapping
         and ns.TurnInFilter.IsSwapping() then return end
     if safe(tracker.IsCollapsed, tracker) == true or
@@ -902,13 +988,31 @@ local function renderLayout(tracker, fromNative)
     return true
 end
 local function render(tracker,fromNative)
-    if applying or unsafe() then return end
-    if not renderLayout(tracker,fromNative) and ns.HeaderSpace then
-        ns.HeaderSpace.Apply(tracker,0)
+    if applying then return end
+    if inCombat() then
+        local allowed,reason=combatPreflight(tracker)
+        if not allowed then
+            pendingCombat=true
+            if ns.Perf then
+                ns.Perf.Count("layout.combat.defer."..reason)
+                if ns.Perf.Trace then ns.Perf.Trace("combat-defer",reason) end
+            end
+            -- Only a rejected native rebuild invalidates old overlay positions.
+            if fromNative then hideHeadings() end
+            return
+        end
+    elseif unsafe() then return end
+    local done=renderLayout(tracker,fromNative)
+    if not done and ns.HeaderSpace then ns.HeaderSpace.Apply(tracker,0) end
+    if inCombat() then
+        -- Height modifier changes are deliberately deferred (native side effects
+        -- not yet proven safe); restore once after a changed native layout.
+        pendingCombat=pendingCombat or not done or fromNative==true or ns.HeaderSpace~=nil
+        if ns.Perf then ns.Perf.Count(done and "layout.combat.applied" or "layout.combat.fallback") end
     end
 end
 refreshVisual = function(fromNative, origins)
-    if applying or unsafe() then return end
+    if applying or (not inCombat() and unsafe()) then return end
     if ns.Perf then
         ns.Perf.Count("layout.render.attempt")
         if type(origins)=="string" then
@@ -968,12 +1072,7 @@ local function installHooks()
             if ns.Perf.Trace then ns.Perf.Trace("native","quest."..method) end
         end
         if applying then return end
-        if unsafe() then
-            -- Native geometry may no longer match our frozen headings.
-            -- Hide only addon-owned overlays; never restore anchors or height here.
-            hideHeadings()
-            return
-        end
+        if not inCombat() and unsafe() then hideHeadings();return end
         if method == "EndLayout" then
             -- Blizzard has already built and sized the blocks. Restore the
             -- presentation in this same call stack, before a frame can draw
@@ -1104,7 +1203,10 @@ end
 -- enumerador ni invocar MarkDirty/Update/LayoutContents desde Lua inseguro.
 configureWheel = function(overflow)
     local tracker = _G.QuestObjectiveTracker
-    if not tracker or unsafe() then return false end
+    if not tracker then return false end
+    -- Reuse an already enabled wheel in combat; no native hook/input writes.
+    if unsafe() then return wheelHooked and wheelTracker~=nil
+        and safe(wheelTracker.IsMouseWheelEnabled,wheelTracker)==true end
     if overflow==nil then overflow=scrollRows~=nil end
     local target = tracker
     if type(target.IsProtected) == "function" and safe(target.IsProtected,target)==true then
@@ -1140,8 +1242,8 @@ configureWheel = function(overflow)
     oldWheelEnabled = type(target.IsMouseWheelEnabled)=="function"
         and safe(target.IsMouseWheelEnabled,target)==true or false
     local ok = pcall(target.HookScript,target,"OnMouseWheel",function(self,delta)
-        if unsafe() or self ~= wheelTracker
-            or not scrollRows or type(delta) ~= "number" or delta==0 then return end
+        if self ~= wheelTracker or (not inCombat() and unsafe())
+            or not scrollRows or not readable(delta) or type(delta) ~= "number" or delta==0 then return end
         local step = delta > 0 and -1 or 1
         local index = scrollIndex + step
         if index < 1 or index > #scrollRows then return end
@@ -1159,7 +1261,7 @@ end
 
 local scheduled, pendingNative, pendingSources = false, false, {}
 scheduleVisual = function(fromNative, source)
-    if unsafe() then return end
+    if unsafe() then if inCombat() then pendingCombat=true end;return end
     source=source or "unknown"
     if ns.Perf then ns.Perf.Count("request.source."..source) end
     pendingSources[source]=true
@@ -1172,7 +1274,7 @@ scheduleVisual = function(fromNative, source)
         scheduled = false
         local native, sources = pendingNative,pendingSources
         pendingNative,pendingSources = false,{}
-        if unsafe() then return end
+        if unsafe() then if inCombat() then pendingCombat=true end;return end
         installHooks()
         if not wheelHooked then configureWheel() end
         refreshVisual(native,sources)
@@ -1202,7 +1304,7 @@ function Zones.RefreshAfterWatchSwap()
     searchCorpus={}
 end
 function Zones.RefreshSettings(key)
-    if unsafe() then return end
+    if unsafe() then if inCombat() then pendingCombat=true end;return end
     if key ~= "trackerSearchButton" and key ~= "trackerScrollBeta" and key ~= "trackerZoneSections" and key ~= "trackerSortMode" then return end
     if key == "trackerSearchButton" then
         makeSearch()
@@ -1291,9 +1393,7 @@ function Zones.Debug()
 end
 eventFrame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
-        combatFrozen=true
-        -- No visual or native frame writes on entry. Existing overlays stay
-        -- visible until the first native layout invalidates their geometry.
+        -- Combat entry is not a presentation invalidation.
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
@@ -1306,13 +1406,16 @@ eventFrame:SetScript("OnEvent", function(_, event)
         -- Do not render again if the native hook is already installed.
         if not wasHooked then scheduleVisual(false,"bootstrap") end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        combatFrozen=false
         if ns.TrackerAccordion then ns.TrackerAccordion.Initialize(true) end
-        -- Combat can suppress a native callback. Restore presentation once.
         installHooks()
         if not unsafe() then
             if resumeSearch then resumeSearch() end
-            scheduleVisual(true,"safety.combat_end")
+            if pendingCombat then
+                pendingCombat=false
+                scheduleVisual(true,"safety.combat_end")
+            elseif ns.RecentQuests and ns.RecentQuests.RepaintRendered then
+                ns.RecentQuests.RepaintRendered()
+            end
         end
     end
 end)
