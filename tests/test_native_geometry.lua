@@ -21,6 +21,10 @@ local function node(kind,parent)
   return a and a[2]:GetLeft()+a[2]:GetWidth()+a[4]-self:GetLeft() or self.width
  end
  function n:GetHeight()return self.height end
+ function n:GetEffectiveScale()return (self.parent and self.parent:GetEffectiveScale() or 1)*(self.scale or 1)end
+ function n:SetScale(v)self.scale=v end
+ function n:EnableMouse(v)self.mouse=v end
+ function n:IsMouseEnabled()return self.mouse end
  function n:GetTop()
   local a=self:Anchor('TOP') or self:Anchor('TOPLEFT')
   if a then return a[2]:GetTop()-(a[3]=='BOTTOM' and a[2]:GetHeight() or 0)+a[5] end
@@ -84,6 +88,7 @@ C_QuestLog={GetNumQuestWatches=function()return #ids end,GetQuestIDForQuestWatch
  GetLogIndexForQuestID=function(id)return id-99 end,
  GetQuestObjectives=function()return {}end,
  AddQuestWatch=function()watchWrites=watchWrites+1 end,RemoveQuestWatch=function()watchWrites=watchWrites+1 end}
+UIParent=node('ui');UIParent.left=0;UIParent.top=1000
 local content=node('contents');content.left=2515;content.top=850;content.width=260
 local tracker=node('tracker');tracker.top=876;tracker.height=751;tracker.availableHeight=753
 tracker.ContentsFrame=content;tracker.fromHeaderOffsetY=-10;tracker.fromBlockOffsetY=-10
@@ -104,10 +109,6 @@ for _,id in ipairs(ids)do
  blocks[id]=b
 end
 resetNative()
--- Independently anchored native item button should follow the owning quest.
-local item=node('item',content)
-item:SetPoint('TOPLEFT',content,'TOPLEFT',20,-10)
-blocks[101].ItemButton=item
 function tracker:GetExistingBlock(id)return blocks[id]end
 function tracker:EndLayout()end
 function tracker:MarkDirty()nativeCalls=nativeCalls+1 end
@@ -127,6 +128,8 @@ end
 local render=assert(upvalue(ns.TrackerZones.Initialize,'render'))
 local positions=assert(upvalue(ns.TrackerZones.Initialize,'positions'))
 ns.TrackerZones.Initialize()
+local overlay=assert(upvalue(ns.TrackerZones.Initialize,"overlayRoot"))
+assert(overlay:GetParent()==UIParent and overlay:GetPoint(1)=="TOPLEFT")
 local function checkGeometry()
  for _,id in ipairs(ids)do
   local b=blocks[id]
@@ -139,8 +142,6 @@ local function checkGeometry()
  end
 end
 checkGeometry()
-assert(math.abs(item:GetTop()-blocks[101]:GetTop())<1,
- 'item independently anchored to contents did not follow its native quest')
 local state=ns.TrackerZones.GetDiagnosticState()
 assert(state.native==6 and #state.auxiliary==0)
 for event in pairs(registered) do assert(event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_REGEN_DISABLED","unexpected tracker subscription: "..event) end
@@ -157,17 +158,17 @@ for _,r in ipairs(state.geometry)do assert(r.y+r.height<=727,'fila fuera de altu
 local observed={}
 for step=1,10 do
  for _,r in ipairs(ns.TrackerZones.GetDiagnosticState().geometry)do observed[r.id]=true end
- tracker.scripts.OnMouseWheel(tracker,-1);checkGeometry()
+ overlay.scripts.OnMouseWheel(overlay,-1);checkGeometry()
 end
 for _,id in ipairs(ids)do assert(observed[id],'mision nativa inaccesible por scroll')end
-for step=1,10 do tracker.scripts.OnMouseWheel(tracker,1)end
+for step=1,10 do overlay.scripts.OnMouseWheel(overlay,1)end
 assert(ns.TrackerZones.GetDiagnosticState().index==1)
 -- A saved legacy scroll=false value must not disable overflow scrolling.
 opts.trackerScrollBeta=false
 ns.TrackerZones.RefreshSettings("trackerScrollBeta")
 local pager=upvalue(ns.TrackerZones.Initialize,"pager")
 assert(not pager or not pager.frame:IsShown(),"artificial pager shown with working wheel")
-assert(tracker:IsMouseWheelEnabled(),"overflow does not enable wheel")
+assert(overlay:IsMouseWheelEnabled(),"overflow does not enable wheel")
 local seen={}
 for step=1,12 do
  local current=ns.TrackerZones.GetDiagnosticState()
@@ -175,18 +176,18 @@ for step=1,12 do
   assert(r.y+r.height<=current.viewport,"quest overflows native viewport")
   seen[r.id]=true
  end
- tracker.scripts.OnMouseWheel(tracker,-1)
+ overlay.scripts.OnMouseWheel(overlay,-1)
 end
 for _,id in ipairs(ids)do assert(seen[id],"unreachable native row")end
-for step=1,12 do tracker.scripts.OnMouseWheel(tracker,1)end
+for step=1,12 do overlay.scripts.OnMouseWheel(overlay,1)end
 local foldHeadings=assert(upvalue(ns.TrackerZones.Initialize,"headings"))
 for i=1,6 do
  foldHeadings[1].frame.scripts.OnClick()
  local current=ns.TrackerZones.GetDiagnosticState()
  for _,r in ipairs(current.geometry)do assert(r.y+r.height<=current.viewport,"fold overflow")end
- if i%2==1 then assert(not tracker:IsMouseWheelEnabled(),"wheel captured when all rows fit") end
+ if i%2==1 then assert(not overlay:IsMouseWheelEnabled(),"wheel captured when all rows fit") end
 end
-assert(tracker:IsMouseWheelEnabled(),"unfold did not restore wheel")
+assert(overlay:IsMouseWheelEnabled(),"unfold did not restore wheel")
 opts.trackerScrollBeta=true
 ns.TrackerZones.RefreshSettings("trackerScrollBeta")
 -- Repetir EndLayout sin un nuevo AnchorBlock no debe contaminar el respaldo.
@@ -252,94 +253,73 @@ for _,keep in ipairs({true,false})do
 end
 print('OK X, lupa, Escape, Enter y blur con conservar activado/desactivado; ambos ordenes de eventos')
 
--- Independently parented item visibility follows all presentation paths.
-local initiallyHidden=node('item',content)
-initiallyHidden:Hide();blocks[102].ItemButton=initiallyHidden
-local child=node('item',blocks[103]);blocks[103].ItemButton=child
-local protected=node('item',content);protected.protected=true;blocks[104].ItemButton=protected
-local writes=0
-local hide,show=item.Hide,item.Show
-function item:Hide() writes=writes+1;hide(self) end
-function item:Show() writes=writes+1;show(self) end
-local headings=assert(upvalue(ns.TrackerZones.Initialize,'headings'))
-assert(item:IsShown())
-headings[1].frame.scripts.OnClick();assert(#ns.TrackerZones.GetDiagnosticState().geometry==0)
-assert(not item:IsShown(),"external item floated after fold")
-assert(not initiallyHidden:IsShown() and child:IsShown() and protected:IsShown(),"native hidden/child/protected item changed")
-local stable=writes;tracker:EndLayout();assert(writes==stable,"redundant item visibility writes")
--- Simulate a genuine next-frame timer, not the synchronous default mock.
--- A native rebuild must restore visibility before any queued callback runs.
-local immediateTimer=C_Timer.After
-local pending={}
-C_Timer.After=function(_,f)pending[#pending+1]=f end
-resetNative()
-show(item)
-tracker:EndLayout()
-assert(#pending==0,"native EndLayout scheduled a deferred presentation")
-assert(#ns.TrackerZones.GetDiagnosticState().geometry==0,"folded rows rendered before next frame")
-for _,id in ipairs(ids)do assert(not blocks[id]:IsShown(),"native rebuild exposed folded row "..id)end
-assert(not item:IsShown(),"native rebuild exposed folded item")
-C_Timer.After=immediateTimer
-headings[1].frame.scripts.OnClick();assert(#ns.TrackerZones.GetDiagnosticState().geometry>0)
-assert(item:IsShown() and not initiallyHidden:IsShown(),"unfold must only restore addon-hidden items")
-search:SetText('Dos');assert(not item:IsShown(),"search exposed filtered item")
-search:SetText('');assert(item:IsShown(),"search reset did not restore item")
--- The first step can move from a zone heading to its first quest;
--- advance until that quest actually leaves the viewport.
-for i=1,10 do
- if not blocks[101]:IsShown() then break end
- tracker.scripts.OnMouseWheel(tracker,-1)
+-- Native item buttons can become protected only after combat entry.
+local headings=assert(upvalue(ns.TrackerZones.Initialize,"headings"))
+local item=node("item",content)
+item:SetPoint("TOPLEFT",content,"TOPLEFT",20,-10)
+local child=node("item",blocks[103])
+local clicks=0
+item:SetScript("OnClick",function()clicks=clicks+1 end)
+child:SetScript("OnClick",function()clicks=clicks+1 end)
+local function forbidActionWrites(button)
+ for _,method in ipairs({"SetPoint","ClearAllPoints","Show","Hide","SetScript","EnableMouseWheel"}) do
+  button[method]=function()error("native item mutated: "..method)end
+ end
 end
-assert(not blocks[101]:IsShown() and not item:IsShown(),"scroll exposed offscreen item")
-for i=1,10 do tracker.scripts.OnMouseWheel(tracker,1) end
-assert(item:IsShown(),"scroll return did not restore item")
--- Replacing an owned button must never resurrect the old pooled object.
-headings[1].frame.scripts.OnClick();assert(not item:IsShown())
-local replacement=node('item',content);replacement:Hide();blocks[101].ItemButton=replacement
-headings[1].frame.scripts.OnClick()
-assert(not item:IsShown() and not replacement:IsShown(),"recycled/hidden item resurrected")
-blocks[101].ItemButton=item;show(item)
--- Disabling presentation restores only visibility we own.
-headings[1].frame.scripts.OnClick();assert(not item:IsShown())
-opts.trackerZoneSections=false;render(tracker,false)
-assert(item:IsShown() and not initiallyHidden:IsShown(),"disable failed to restore owned visibility")
-opts.trackerZoneSections=true;TisteltiQuestHelperCharDB.trackerFoldedZones={};resetNative();render(tracker,true)
--- Combat entry does not freeze safe presentation; simulate actual native rebuilds.
+forbidActionWrites(item);forbidActionWrites(child)
+local function clickNative(button)
+ assert(button:IsShown() and (button:GetParent()==content or button:GetParent():IsShown()),"native item inaccessible")
+ assert(not overlay:IsShown() and not overlay:IsMouseWheelEnabled(),"overlay intercepted native input")
+ button.scripts.OnClick(button)
+end
+-- Genuine native rebuild introduces actionable rows before lockdown.
+resetNative();blocks[101].ItemButton=item;blocks[103].itemButton=child
+local before=blocks[101].writes
+tracker:EndLayout()
+assert(blocks[101].writes==before,"item-bearing native row moved")
+assert(not headings[1].frame:IsShown() and not overlay:IsShown(),"item-bearing layout decorated")
+assert(ns.TrackerZones.GetDiagnosticState().nativeFallback,"missing fallback reason")
+clickNative(item);clickNative(child)
 local combatEvents
 for _,frame in ipairs(frames) do if frame.scripts.OnEvent then combatEvents=frame.scripts.OnEvent;break end end
 assert(combatEvents,"missing tracker event handler")
-blocks[104].ItemButton=nil
 local height=tracker:GetHeight()
-assert(headings[1].frame:IsShown(),"expected visible heading before combat")
-combat=true;combatEvents(nil,"PLAYER_REGEN_DISABLED")
-assert(headings[1].frame:IsShown(),"combat entry hid headings")
-resetNative();tracker:EndLayout()
-assert(headings[1].frame:IsShown() and blocks[101]:Anchor("TOPLEFT"),"safe native combat rebuild not decorated")
-local stable=blocks[101].writes
+combat=true;item.protected=true;child.protected=true
+combatEvents(nil,"PLAYER_REGEN_DISABLED")
+resetNative();before=blocks[101].writes
 tracker:EndLayout()
-assert(blocks[101].writes==stable,"redundant combat anchor writes")
-headings[1].frame.scripts.OnClick()
-assert(#ns.TrackerZones.GetDiagnosticState().geometry==0,"safe combat fold did not apply")
-headings[1].frame.scripts.OnClick()
-assert(#ns.TrackerZones.GetDiagnosticState().geometry>0,"safe combat unfold did not apply")
--- A protected external button rejects the entire native layout transaction.
-blocks[104].ItemButton=protected
-resetNative();local before=blocks[101].writes;local protectedWrites=protected.writes
-tracker:EndLayout()
-assert(blocks[101].writes==before and protected.writes==protectedWrites,"restricted combat layout partially wrote anchors")
-assert(not headings[1].frame:IsShown(),"stale overlay after rejected native layout")
-blocks[104].ItemButton=nil
-resetNative();tracker:EndLayout()
-assert(headings[1].frame:IsShown(),"safe layout did not recover within combat")
--- Protected descendants must also reject an otherwise unprotected quest block.
-child.protected=true
+assert(blocks[101].writes==before and tracker:GetHeight()==height,"native combat geometry changed")
+clickNative(item);clickNative(child)
+assert(clicks==4,"native item click lost")
+-- A later native rebuild and height change cannot expose stale overlays.
+tracker.height=height-150;tracker.availableHeight=tracker.height
 resetNative();before=blocks[101].writes;tracker:EndLayout()
-assert(blocks[101].writes==before,"protected descendant did not block presentation")
-child.protected=false
+assert(not overlay:IsShown() and blocks[101].writes==before,"combat rebuild redecorated")
+assert(not tracker:IsMouseWheelEnabled(),"native input was changed")
+combat=false;item.protected=false;child.protected=false
+combatEvents(nil,"PLAYER_REGEN_ENABLED")
+assert(not overlay:IsShown(),"action-bearing layout must remain native after combat")
+blocks[101].ItemButton=nil;blocks[103].itemButton=nil
+tracker.height=height;tracker.availableHeight=753
 resetNative();tracker:EndLayout()
-assert(headings[1].frame:IsShown() and tracker:GetHeight()==height,"combat layout altered native height")
+assert(overlay:IsShown() and headings[1].frame:IsShown(),"safe presentation did not recover")
+-- Enter combat while grouped/folded; clear controls without native writes.
+headings[1].frame.scripts.OnClick()
+before=blocks[101].writes
+combat=true;combatEvents(nil,"PLAYER_REGEN_DISABLED")
+assert(not overlay:IsShown() and not overlay:IsMouseWheelEnabled() and blocks[101].writes==before)
+resetNative();before=blocks[101].writes;tracker:EndLayout()
+assert(blocks[101].writes==before and blocks[101]:IsShown() and not overlay:IsShown())
 combat=false;combatEvents(nil,"PLAYER_REGEN_ENABLED")
-assert(headings[1].frame:IsShown(),"combat exit did not restore headings")
+assert(overlay:IsShown(),"folded presentation did not recover after combat")
+headings[1].frame.scripts.OnClick()
+assert(#ns.TrackerZones.GetDiagnosticState().geometry>0,"fold state was lost")
+-- A protected descendant is rejected even before combat entry.
+child.protected=true;resetNative();before=blocks[101].writes;tracker:EndLayout()
+assert(not overlay:IsShown() and blocks[101].writes==before)
+child.protected=false;resetNative();tracker:EndLayout()
+assert(overlay:IsShown(),"safe layout did not recover")
+print("OK item actions, native combat pass-through, independent overlays and recovery")
 -- Apagar las funciones restaura la cadena nativa, no anclajes propios.
 opts.trackerZoneSections=false;render(tracker,false)
 assert(blocks[101]:Anchor('TOP')[5]==-10)
@@ -363,7 +343,7 @@ resetNative();render(tracker,true)
 local exactState=ns.TrackerZones.GetDiagnosticState()
 assert(exactState.contentHeight==exact and exactState.viewport==exact,'exact native extent mismatch')
 assert(#exactState.geometry==#ids and exactState.geometry[1].id==ids[#ids],'sorting clipped an exact-fit native list')
-assert(not tracker:IsMouseWheelEnabled(),'sorting enabled unnecessary scroll')
+assert(not overlay:IsMouseWheelEnabled(),'sorting enabled unnecessary scroll')
 assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'last row should end at viewport edge')
 -- A live client can report a smaller viewport than the visible native chain.
 -- Reordering must preserve the chain's extent, not hide the last block.
@@ -372,7 +352,7 @@ resetNative();render(tracker,true)
 exactState=ns.TrackerZones.GetDiagnosticState()
 assert(ns.NativeCapacity.GetViewHeight(tracker)==exact-3,'native rect discrepancy not reproduced')
 assert(exactState.viewport==exact and exactState.contentHeight==exact,'verified native footprint not used')
-assert(#exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),'native sorting paged a visible block')
+assert(#exactState.geometry==#ids and not overlay:IsMouseWheelEnabled(),'native sorting paged a visible block')
 assert(exactState.geometry[#ids].y+exactState.geometry[#ids].height==exact,'native extent not preserved')
 -- Preserve the original slot spacing, even when it differs from the settings.
 resetNative();blocks[ids[1]]:SetPoint('TOP',content,'TOP',0,-7)
@@ -386,7 +366,7 @@ tracker.height=26+exact;tracker.availableHeight=tracker.height
 opts.trackerZoneSections=true;tracker.height=tracker.height+27;tracker.availableHeight=tracker.height
 resetNative();render(tracker,true)
 exactState=ns.TrackerZones.GetDiagnosticState()
-assert(exactState.contentHeight==exact+27 and #exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),'grouped exact fit clipped')
+assert(exactState.contentHeight==exact+27 and #exactState.geometry==#ids and not overlay:IsMouseWheelEnabled(),'grouped exact fit clipped')
 -- Reproduce the reported three-row class of defect: native footprint is
 -- larger than the computed viewport, yet the full extra header cost fits.
 tracker.height=26+exact-3;tracker.availableHeight=tracker.height+27
@@ -401,7 +381,7 @@ resetNative();render(tracker,true)
 exactState=ns.TrackerZones.GetDiagnosticState()
 assert(applied==27,"full heading cost must be requested from native footprint")
 assert(exactState.contentHeight==exact+27 and exactState.viewport>=exact+27,"grouped viewport did not preserve native footprint plus granted headings")
-assert(#exactState.geometry==#ids and not tracker:IsMouseWheelEnabled(),"grouped native footprint lost a mission")
+assert(#exactState.geometry==#ids and not overlay:IsMouseWheelEnabled(),"grouped native footprint lost a mission")
 ns.HeaderSpace=nil
 opts.trackerZoneSections=false;ns.TrackerSort.IsActive=function()return false end;ns.TrackerSort.Order=oldOrder
 tracker.height,tracker.availableHeight,tracker.fromBlockOffsetY=oldHeight,oldAvailable,oldGap
@@ -419,7 +399,7 @@ tracker.blockTemplate="QuestBlock"
 tracker.usedBlocks={QuestBlock=blocks}
 render(tracker,false)
 local stale=ns.TrackerZones.GetDiagnosticState()
-assert(#stale.geometry==0 and not tracker:IsMouseWheelEnabled(),"stale native quest did not trigger safe fallback")
+assert(#stale.geometry==0 and not overlay:IsMouseWheelEnabled(),"stale native quest did not trigger safe fallback")
 for _,id in ipairs(ids) do assert(blocks[id]:IsShown(),"stale fallback hid a current quest") end
 assert(not headings[1].frame:IsShown(),"stale fallback retained heading")
 ids[#ids+1]=removed;tracker.usedBlocks=nil

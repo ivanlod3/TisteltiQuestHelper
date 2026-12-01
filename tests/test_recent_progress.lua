@@ -1,6 +1,8 @@
 -- Regressions: mass quest journal updates, real progress and recycled native blocks.
 local root=assert(arg[1])
 local clock=10
+local combat=false
+InCombatLockdown=function()return combat end
 GetTime=function() return clock end
 wipe=function(t) for k in pairs(t) do t[k]=nil end end
 local timers={}
@@ -27,9 +29,9 @@ local blocks={}
 local function block(id)
  local b={id=id,used=true,HeaderText={}}
  function b:IsShown()return true end
- function b:CreateTexture()
-  local t={visible=false}
-  function t:SetPoint()end
+ function b:CreateTexture(_,layer,_,sublevel)
+  local t={visible=false,layer=layer,sublevel=sublevel,anchors={}}
+  function t:SetPoint(...)self.anchors[#self.anchors+1]={...} end
   function t:SetWidth()end
   function t:SetColorTexture()end
   function t:Show()self.visible=true end
@@ -97,4 +99,32 @@ local paint=assert(find(ns.RecentQuests.Decorate,"paint"))
 paint(former,101)
 local glows=assert(find(paint,"glowByBlock"))
 assert(not glows[former].glow.visible,"recycled row retained its glow")
+former.id=101
+ns.RecentQuests.RepaintRendered()
+local glow=assert(glows[former].glow)
+assert(glow.visible and glow.layer=="BACKGROUND" and glow.sublevel==-1,"highlight overlays native artwork")
+assert(#glow.anchors==2 and glow.anchors[1][2]==former.HeaderText
+ and glow.anchors[1][4]==0 and glow.anchors[1][5]==0
+ and glow.anchors[2][4]==0 and glow.anchors[2][5]==0,"highlight exceeds title bounds")
+local function rectangle(l,t,r,b)
+ return {GetLeft=function()return l end,GetTop=function()return t end,
+ GetRight=function()return r end,GetBottom=function()return b end,GetEffectiveScale=function()return 1 end}
+end
+former.ItemButton={}
+ns.RecentQuests.RepaintRendered()
+assert(not glow.visible,"unknown item bounds were highlighted")
+former.HeaderText=rectangle(0,20,100,0)
+former.ItemButton=rectangle(90,20,120,0)
+ns.RecentQuests.RepaintRendered()
+assert(not glow.visible,"overlapping item was highlighted")
+former.ItemButton=rectangle(110,20,140,0)
+ns.RecentQuests.RepaintRendered()
+glow=glows[former].glow
+assert(glow.visible and glow.anchors[1][2]==former.HeaderText,"new title not decorated")
+combat=true;events.event(nil,"PLAYER_REGEN_DISABLED")
+assert(not glow.visible,"combat retained stale decoration")
+former.id=999;ns.RecentQuests.RepaintRendered()
+assert(not glow.visible,"combat recycled row retained highlight")
+combat=false;former.id=101;ns.RecentQuests.RepaintRendered()
+assert(glow.visible,"safe highlight did not recover")
 print("OK real progress, mass updates and recycled highlights")

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.61 — 2026-12-02
+
+- Experimental action-first policy: never mutate native quest item buttons. Reject action-bearing or protected layouts before combat; do not write native quest geometry during combat.
+- Move zone headings, pager and custom wheel onto an independent layer; hide it on fallback and combat entry.
+- Bound recent highlights to the title background; suppress overlapping or unknown item geometry and clear stale combat highlights.
+- Tradeoff: action-bearing trackers use native presentation; itemless rows may retain pre-combat placement until a genuine native rebuild. In-client validation required.
+
 ## 0.7.60 — 2026-11-29
 
 - Experiment: apply safe quest block presentation during combat instead of freezing headings on entry. Preflight protected frames, ancestors, anchors, descendants and quest item buttons; reject ambiguous layouts before writing anchors.

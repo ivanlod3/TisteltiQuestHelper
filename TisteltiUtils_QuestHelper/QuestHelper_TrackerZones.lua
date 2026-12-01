@@ -10,10 +10,10 @@ local headings = {}
 local pager, lastViewport, lastContentHeight
 local positions = setmetatable({}, { __mode = "k" })
 local hiddenByUs = setmetatable({}, { __mode = "k" })
-local hiddenItems = setmetatable({}, { __mode = "k" })
 local zoneByID = {}
 local cacheDirty, hooked, applying, warned = true, false, false, false
-local wheelHooked, wheelTracker, oldWheelEnabled = false, nil, nil
+local overlayRoot, overlayScale, overlayStrata, overlayLevel
+local nativeFallbackReason
 local scrollIndex, scrollKey, scrollRows, scrollLast, totalWatches, nativeWatches = 1, nil, nil, 0, 0, 0
 local lastGeometry = {}
 local warnedIncomplete = false
@@ -23,14 +23,6 @@ local observedNative = setmetatable({}, {__mode="k"})
 -- coordenadas impuestas en el render anterior. Evita guardar nuestro propio
 -- layout como plantilla para la siguiente actualización.
 local addonPlacement = setmetatable({}, {__mode="k"})
--- Native quest item buttons may be parented elsewhere and stay at the old
--- coordinates when their owning block is visually reordered.
-local function questItem(block)
-    local b = block and (block.ItemButton or block.itemButton)
-    if b and type(b.GetParent) == "function" and type(b.GetNumPoints) == "function"
-        and type(b.SetPoint) == "function" then return b end
-end
-
 local searchButton, searchBox, searchVisible
 local searchAnchor
 local searchQuery, searchCorpus = "", {}
@@ -46,6 +38,14 @@ local function safe(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, ...)
     if ok and readable(value) then return value end
+end
+-- A hidden/pooled item may become a secure action at combat entry.
+-- Do not infer safety from its present protection/visibility.
+local function hasActionButton(block)
+    if not readable(block) then return true end
+    local ok,a,b=pcall(function() return block.ItemButton,block.itemButton end)
+    if not ok or (issecretvalue and (issecretvalue(a) or issecretvalue(b))) then return true end
+    return a~=nil or b~=nil
 end
 local function inCombat()
     return type(InCombatLockdown)=="function" and safe(InCombatLockdown)~=false
@@ -161,19 +161,18 @@ end
 local function canMove(frame)
     if not readable(frame) then return false end
     if type(frame.IsProtected)=="function" and safe(frame.IsProtected,frame)~=false then return false end
-    if inCombat() and not frameSafe(frame,{},0) then return false end
+    if unsafe() then return false end
     return type(frame.SetPoint)=="function" and type(frame.ClearAllPoints)=="function"
 end
 -- Full preflight before any presentation write. In combat, a single
 -- unverifiable dependency rejects the layout instead of partially moving rows.
-local function combatPreflight(tracker)
+local function layoutPreflight(tracker)
     if not readable(tracker) or not readable(tracker.ContentsFrame) then return false,"tracker" end
     local seen,childrenSeen={},{}
     if not frameSafe(tracker,seen,0) or not frameSafe(tracker.ContentsFrame,seen,0) then return false,"container" end
     local function blockSafe(b)
+        if hasActionButton(b) then return false end
         if not subtreeSafe(b,seen,childrenSeen,0) then return false end
-        local item=questItem(b)
-        if item and not subtreeSafe(item,seen,childrenSeen,0) then return false end
         for _,a in ipairs(positions[b] or {}) do
             if not frameSafe(a[2],seen,0) then return false end
         end
@@ -204,10 +203,6 @@ local function combatPreflight(tracker)
             end
         end
     end
-    for _,h in ipairs(headings) do
-        if not subtreeSafe(h.frame,seen,childrenSeen,0) then return false,"heading" end
-    end
-    if pager and not subtreeSafe(pager.frame,seen,childrenSeen,0) then return false,"pager" end
     return true
 end
 local function readPosition(block)
@@ -223,98 +218,17 @@ local function readPosition(block)
     end
     return anchors
 end
--- A native item button can be a sibling of its quest block. Hiding the
--- block does not hide siblings. Record only visibility we actually changed;
--- child buttons inherit visibility naturally, and protected buttons are
--- never touched. A recycled block or replaced button invalidates ownership.
-local function externalItem(block)
-    local item=questItem(block)
-    if not item or not canMove(item) or safe(item.IsProtected,item)~=false then return end
-    local parent=safe(item.GetParent,item)
-    if not parent then return end
-    local ancestor=parent
-    for i=1,32 do
-        if ancestor==block then return end
-        local nextParent=safe(ancestor.GetParent,ancestor)
-        if not nextParent then return item,parent end
-        if nextParent==ancestor then return end
-        ancestor=nextParent
-    end
-end
-local function syncItemVisibility(block, visible)
-    local saved=hiddenItems[block]
-    if not readable(block.id) or type(block.id)~="number" or not readable(block.used) or block.used~=true then
-        hiddenItems[block]=nil
-        return
-    end
-    local item,parent=externalItem(block)
-    if saved and (saved.id~=block.id or saved.item~=questItem(block)
-        or (parent and saved.parent~=parent)) then
-        hiddenItems[block]=nil
-        saved=nil
-    end
-    if not item then return end
-    local shown=safe(item.IsShown,item)
-    if visible then
-        if saved and saved.item==item and shown==false then
-            if pcall(item.Show,item) then
-                hiddenItems[block]=nil
-                if ns.Perf then ns.Perf.Count("layout.item.show") end
-            end
-        elseif saved and shown==true then hiddenItems[block]=nil end
-    elseif shown==true then
-        if pcall(item.Hide,item) then
-            hiddenItems[block]={id=block.id,item=item,parent=parent}
-            if ns.Perf then ns.Perf.Count("layout.item.hide") end
-        end
-    end
-end
+-- Only own visibility changes to verified itemless rows.
 local function setQuestBlockVisible(block, visible)
-    if not canMove(block) or not readable(block.used) or block.used~=true then return end
+    if not canMove(block) or hasActionButton(block)
+        or not readable(block.used) or block.used~=true then return end
     if visible then
-        if safe(block.IsShown,block)==false then block:Show() end
+        if hiddenByUs[block]==block.id and safe(block.IsShown,block)==false then block:Show() end
         hiddenByUs[block]=nil
-    else
-        if safe(block.IsShown,block)==true then block:Hide() end
-        hiddenByUs[block]=true
+    elseif safe(block.IsShown,block)==true then
+        block:Hide()
+        hiddenByUs[block]=block.id
     end
-    syncItemVisibility(block,visible)
-end
-local function itemSnapshot(block)
-    local item = questItem(block)
-    if not item or not canMove(item) then return end
-    local anchors = readPosition(item)
-    if not anchors then return end
-    return {button=item, questID=block.id, parent=safe(item.GetParent,item), anchors=anchors,
-        left=safe(item.GetLeft,item), top=safe(item.GetTop,item),
-        blockLeft=safe(block.GetLeft,block),blockTop=safe(block.GetTop,block)}
-end
-local function syncQuestItem(block, before)
-    if not before or before.questID ~= block.id or before.button ~= questItem(block) then return end
-    local item = before.button
-    if not canMove(item) or not before.blockLeft or not before.blockTop then return end
-    local bx,by=safe(block.GetLeft,block),safe(block.GetTop,block)
-    local ix,iy=safe(item.GetLeft,item),safe(item.GetTop,item)
-    if type(bx)~="number" or type(by)~="number"
-        or type(ix)~="number" or type(iy)~="number"
-        or type(before.left)~="number" or type(before.top)~="number" then return end
-    local dx,dy=bx-before.blockLeft,by-before.blockTop
-    if math.abs(dx)<0.5 and math.abs(dy)<0.5 then return end
-    -- An item anchored to the block follows automatically; an item which
-    -- hasn't followed is adjusted only when a simple owned anchor is available.
-    if math.abs(ix-before.left-dx)<1 and math.abs(iy-before.top-dy)<1 then return end
-    if math.abs(ix-before.left)>1 or math.abs(iy-before.top)>1 then return end
-    if #before.anchors ~= 1 then return end
-    local a=before.anchors[1]
-    local content = safe(block.GetParent,block)
-    if a[2] ~= block and a[2] ~= content then return end
-    -- A button with a single anchor to its owner is expected to follow it.
-    -- For an independently anchored button on the same content layer, apply
-    -- the observed displacement. Reject ambiguous multi-anchor geometry.
-    local x, y = a[4], a[5]
-    if a[2] == content then x, y = x + dx, y + dy end
-    local ok = pcall(item.ClearAllPoints,item)
-    if ok then pcall(item.SetPoint,item,a[1],a[2],a[3],x,y) end
 end
 local function samePosition(a, b)
     if not a or not b or #a ~= #b then return false end
@@ -353,31 +267,71 @@ local function nativeVerticalAnchor(block, content)
     if top and left then return top, left end
 end
 local function restorePosition(block)
-    if not canMove(block) or not readable(block.used) or not readable(block.id) then return end
-    local anchors = positions[block]
-    if anchors and (block.used ~= true or block.id ~= anchors.id) then
-        positions[block], addonPlacement[block], hiddenByUs[block], hiddenItems[block] = nil, nil, nil, nil
+    if not canMove(block) or hasActionButton(block) or not readable(block.used)
+        or not readable(block.id) then return end
+    local anchors=positions[block]
+    if anchors and (block.used~=true or block.id~=anchors.id) then
+        positions[block],addonPlacement[block],hiddenByUs[block]=nil,nil,nil
         return
     end
-    local itemBefore
-    if anchors and not samePosition(readPosition(block), anchors) then
-        itemBefore = itemSnapshot(block)
+    -- Restore only positions still owned by us, never fresh native anchors.
+    local placed=addonPlacement[block]
+    if anchors and placed and placed.id==block.id
+        and samePosition(readPosition(block),placed)
+        and not samePosition(placed,anchors) then
         if ns.Perf then ns.Perf.Count("layout.anchor.restore") end
         block:ClearAllPoints()
-        for _, a in ipairs(anchors) do
-            block:SetPoint(a[1], a[2], a[3], a[4], a[5])
-        end
+        for _,a in ipairs(anchors) do block:SetPoint(a[1],a[2],a[3],a[4],a[5]) end
     end
-    if hiddenByUs[block] then setQuestBlockVisible(block,true)
-    else syncItemVisibility(block,true) end
-    positions[block], addonPlacement[block] = nil, nil
-    syncQuestItem(block,itemBefore)
+    if hiddenByUs[block]==block.id then setQuestBlockVisible(block,true) end
+    positions[block],addonPlacement[block],hiddenByUs[block]=nil,nil,nil
 end
+-- Own presentation is independent of every native anchor and parent.
 local function hideHeadings()
-    for _, head in ipairs(headings) do
-        if canMove(head.frame) and safe(head.frame.IsShown,head.frame)==true then head.frame:Hide() end
+    if overlayRoot then
+        if safe(overlayRoot.IsShown,overlayRoot)==true then overlayRoot:Hide() end
+        if safe(overlayRoot.IsMouseWheelEnabled,overlayRoot)==true then overlayRoot:EnableMouseWheel(false) end
     end
-    if pager and canMove(pager.frame) and safe(pager.frame.IsShown,pager.frame)==true then pager.frame:Hide() end
+    for _,h in ipairs(headings) do
+        if safe(h.frame.IsShown,h.frame)==true then h.frame:Hide() end
+    end
+    if pager and safe(pager.frame.IsShown,pager.frame)==true then pager.frame:Hide() end
+end
+local function ensureOverlay(content,view)
+    if unsafe() or not UIParent or safe(content.IsShown,content)~=true then return end
+    local left,top=safe(content.GetLeft,content),safe(content.GetTop,content)
+    local scale,uiScale=safe(content.GetEffectiveScale,content),safe(UIParent.GetEffectiveScale,UIParent)
+    local uiLeft,uiTop=safe(UIParent.GetLeft,UIParent),safe(UIParent.GetTop,UIParent)
+    local width=safe(content.GetWidth,content)
+    for _,v in ipairs({left or false,top or false,scale or false,uiScale or false,
+        uiLeft or false,uiTop or false,width or false,view or false}) do
+        if type(v)~="number" or v~=v or math.abs(v)>100000 then return end
+    end
+    if scale<=0 or uiScale<=0 or width<=0 or view<=0 then return end
+    if not overlayRoot then
+        overlayRoot=CreateFrame("Frame",nil,UIParent)
+        overlayRoot:EnableMouse(false)
+        overlayRoot:EnableMouseWheel(false)
+        overlayRoot:Hide()
+    end
+    local ratio=scale/uiScale
+    if overlayScale~=ratio then overlayRoot:SetScale(ratio);overlayScale=ratio end
+    local strata=safe(content.GetFrameStrata,content)
+    if type(strata)=="string" and strata~=overlayStrata then
+        overlayRoot:SetFrameStrata(strata);overlayStrata=strata
+    end
+    local level=safe(content.GetFrameLevel,content)
+    if type(level)=="number" and level~=overlayLevel then
+        overlayRoot:SetFrameLevel(level+1);overlayLevel=level
+    end
+    local wanted={{"TOPLEFT",UIParent,"TOPLEFT",left-uiLeft/ratio,top-uiTop/ratio}}
+    if not samePosition(readPosition(overlayRoot),wanted) then
+        overlayRoot:ClearAllPoints()
+        overlayRoot:SetPoint(unpack(wanted[1]))
+    end
+    if safe(overlayRoot.GetWidth,overlayRoot)~=width then overlayRoot:SetWidth(width) end
+    if safe(overlayRoot.GetHeight,overlayRoot)~=view then overlayRoot:SetHeight(view) end
+    return overlayRoot
 end
 local refreshVisual, scheduleVisual, configureWheel -- forward references for UI and native hooks
 local PAGER_HEIGHT=22
@@ -593,7 +547,7 @@ local function nativeSortSlots(tracker,content,actual,rects)
     return gaps
 end
 local function renderLayout(tracker, fromNative)
-    if applying or not tracker or not tracker.ContentsFrame then return end
+    if applying or unsafe() or not tracker or not tracker.ContentsFrame then return end
     if ns.TurnInFilter and ns.TurnInFilter.IsSwapping
         and ns.TurnInFilter.IsSwapping() then return end
     if safe(tracker.IsCollapsed, tracker) == true or
@@ -850,6 +804,8 @@ local function renderLayout(tracker, fromNative)
     paging=not sortOnly and needed>viewHeight+0.001
     if sortOnly and nativeSlots and ns.Perf then ns.Perf.Count("layout.sort.native_slots") end
     local fullView=viewHeight
+    local presentation=ensureOverlay(content,fullView)
+    if not presentation then fallback("overlay_geometry");return end
     -- Overflow owns wheel input only while needed. No page buttons in the
     -- normal path; retain a small navigation fallback if a foreign handler
     -- or protected frame prevents installing the wheel safely.
@@ -894,16 +850,16 @@ local function renderLayout(tracker, fromNative)
     local function drawHeading(zone)
         local gap = headingsUsed == 0 and 0 or HEADER_TOP_GAP
         headingsUsed = headingsUsed + 1
-        local rec = heading(content, headingsUsed)
+        local rec = heading(presentation, headingsUsed)
         if rec.zone ~= zone then rec.zone = zone; rec.text:SetText(zone) end
         headingFont(rec.text)
         headingColor(rec.text, rec.arrow, rec.hovered)
         local collapsed = collapsedZones[zone] == true and searchQuery == ""
         if rec.collapsed ~= collapsed then setHeadingArrow(rec, collapsed); rec.collapsed = collapsed end
-        local wanted = {{"TOPLEFT",content,"TOPLEFT",0,-(y+gap)}}
+        local wanted = {{"TOPLEFT",presentation,"TOPLEFT",0,-(y+gap)}}
         if not samePosition(readPosition(rec.frame),wanted) then
             rec.frame:ClearAllPoints()
-            rec.frame:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(y + gap))
+            rec.frame:SetPoint("TOPLEFT", presentation, "TOPLEFT", 0, -(y + gap))
             if ns.Perf then ns.Perf.Count("layout.anchor.heading") end
         end
         local width = math.max(70,contentWidth-10)
@@ -944,12 +900,10 @@ local function renderLayout(tracker, fromNative)
             end
             local placed = readPosition(b)
             if not samePosition(placed,wanted) then
-                local itemBefore = itemSnapshot(b)
                 b:ClearAllPoints()
                 for _, a in ipairs(wanted) do b:SetPoint(a[1],a[2],a[3],a[4],a[5]) end
                 if ns.Perf then ns.Perf.Count("layout.anchor.quest") end
                 placed = readPosition(b)
-                syncQuestItem(b,itemBefore)
             end
             if placed then placed.id = b.id end
             addonPlacement[b] = placed
@@ -978,7 +932,8 @@ local function renderLayout(tracker, fromNative)
     local first = rows[startIndex]
     scrollKey = paging and first and (first.type == "heading" and "zone:" .. first.zone
         or "quest:" .. tostring(first.entry.id)) or nil
-    updatePager(content,fullView,fallbackPager,startIndex,lastDrawn,#rows)
+    updatePager(presentation,fullView,fallbackPager,startIndex,lastDrawn,#rows)
+    if safe(presentation.IsShown,presentation)~=true then presentation:Show() end
     if ns.Perf then
         if paging then ns.Perf.Count("layout.viewport.overflow") end
         if ns.Perf.Trace then ns.Perf.Trace("viewport",fullView,needed,#rows,lastDrawn) end
@@ -987,32 +942,36 @@ local function renderLayout(tracker, fromNative)
     if ns.Diagnostics then ns.Diagnostics.Capture("after-addon") end
     return true
 end
-local function render(tracker,fromNative)
-    if applying then return end
-    if inCombat() then
-        local allowed,reason=combatPreflight(tracker)
-        if not allowed then
-            pendingCombat=true
-            if ns.Perf then
-                ns.Perf.Count("layout.combat.defer."..reason)
-                if ns.Perf.Trace then ns.Perf.Trace("combat-defer",reason) end
-            end
-            -- Only a rejected native rebuild invalidates old overlay positions.
-            if fromNative then hideHeadings() end
-            return
-        end
-    elseif unsafe() then return end
-    local done=renderLayout(tracker,fromNative)
-    if not done and ns.HeaderSpace then ns.HeaderSpace.Apply(tracker,0) end
-    if inCombat() then
-        -- Height modifier changes are deliberately deferred (native side effects
-        -- not yet proven safe); restore once after a changed native layout.
-        pendingCombat=pendingCombat or not done or fromNative==true or ns.HeaderSpace~=nil
-        if ns.Perf then ns.Perf.Count(done and "layout.combat.applied" or "layout.combat.fallback") end
+local function nativeFallback(reason)
+    nativeFallbackReason=reason
+    hideHeadings()
+    scrollRows,scrollIndex,scrollKey,scrollLast,lastGeometry=nil,1,nil,0,{}
+    lastViewport,lastContentHeight=nil,nil
+    if ns.Perf then
+        ns.Perf.Count("layout.native_only."..reason)
+        if ns.Perf.Trace then ns.Perf.Trace("native-only",reason) end
     end
 end
+local function render(tracker,fromNative)
+    if applying then return end
+    if unsafe() then
+        if inCombat() then pendingCombat=true end
+        nativeFallback("combat_or_secret")
+        return
+    end
+    local allowed,reason=layoutPreflight(tracker)
+    if not allowed then
+        -- Never replay old anchors into a potentially secure native generation.
+        nativeFallback(reason)
+        if ns.HeaderSpace then ns.HeaderSpace.Apply(tracker,0) end
+        return
+    end
+    nativeFallbackReason=nil
+    local done=renderLayout(tracker,fromNative)
+    if not done and ns.HeaderSpace then ns.HeaderSpace.Apply(tracker,0) end
+end
 refreshVisual = function(fromNative, origins)
-    if applying or (not inCombat() and unsafe()) then return end
+    if applying then return end
     if ns.Perf then
         ns.Perf.Count("layout.render.attempt")
         if type(origins)=="string" then
@@ -1072,7 +1031,7 @@ local function installHooks()
             if ns.Perf.Trace then ns.Perf.Trace("native","quest."..method) end
         end
         if applying then return end
-        if not inCombat() and unsafe() then hideHeadings();return end
+        if unsafe() then render(self,true); if ns.RecentQuests and ns.RecentQuests.RepaintRendered then ns.RecentQuests.RepaintRendered() end;return end
         if method == "EndLayout" then
             -- Blizzard has already built and sized the blocks. Restore the
             -- presentation in this same call stack, before a frame can draw
@@ -1085,7 +1044,18 @@ local function installHooks()
             scheduleVisual(true,"native."..method)
         end
     end)
-    if ok then hooked = true end
+    if ok then
+        hooked = true
+        if type(tracker.HookScript)=="function" then
+            tracker:HookScript("OnHide",hideHeadings)
+            tracker:HookScript("OnShow",function()
+                if not applying and not unsafe() then scheduleVisual(false,"native.show") end
+            end)
+            tracker:HookScript("OnSizeChanged",function()
+                if not applying and not unsafe() then scheduleVisual(false,"native.resize") end
+            end)
+        end
+    end
 end
 local function makeSearch()
     if unsafe() then return end
@@ -1199,64 +1169,26 @@ function Zones.PositionSearchBefore(anchor)
         searchButton:SetPoint("RIGHT", anchor or minimize, "LEFT", -6, 0)
     end
 end
--- Enganchar la rueda exclusivamente al modulo nativo, sin modificar su
--- enumerador ni invocar MarkDirty/Update/LayoutContents desde Lua inseguro.
+-- Wheel only on our own independent layer; no native input writes.
 configureWheel = function(overflow)
-    local tracker = _G.QuestObjectiveTracker
-    if not tracker then return false end
-    -- Reuse an already enabled wheel in combat; no native hook/input writes.
-    if unsafe() then return wheelHooked and wheelTracker~=nil
-        and safe(wheelTracker.IsMouseWheelEnabled,wheelTracker)==true end
+    if not overlayRoot then return false end
     if overflow==nil then overflow=scrollRows~=nil end
-    local target = tracker
-    if type(target.IsProtected) == "function" and safe(target.IsProtected,target)==true then
-        target=tracker.ContentsFrame
-        if not target or (type(target.IsProtected)=="function"
-            and safe(target.IsProtected,target)==true) then return end
+    local tracker=_G.QuestObjectiveTracker
+    local nativeWheel=tracker and (safe(tracker.GetScript,tracker,"OnMouseWheel")
+        or (tracker.ContentsFrame and safe(tracker.ContentsFrame.GetScript,tracker.ContentsFrame,"OnMouseWheel")))
+    local wanted=not unsafe() and overflow==true and not nativeWheel
+    if not overlayRoot:GetScript("OnMouseWheel") then
+        overlayRoot:SetScript("OnMouseWheel",function(_,delta)
+            if unsafe() or not scrollRows or not readable(delta) or type(delta)~="number" or delta==0 then return end
+            local step=delta>0 and -1 or 1
+            local index=scrollIndex+step
+            if index<1 or index>#scrollRows or (step>0 and scrollLast>=#scrollRows) then return end
+            scrollIndex,scrollKey=index,nil
+            refreshVisual(false,"ui.wheel")
+        end)
     end
-    if type(target.EnableMouseWheel)~="function" then return end
-    if wheelHooked then
-        if wheelTracker and oldWheelEnabled~=nil then
-            local wanted = overflow or oldWheelEnabled
-            if safe(wheelTracker.IsMouseWheelEnabled,wheelTracker) ~= wanted then
-                pcall(wheelTracker.EnableMouseWheel,wheelTracker,wanted)
-            end
-            return safe(wheelTracker.IsMouseWheelEnabled,wheelTracker)==true
-        end
-        return false
-    end
-    if type(target.GetScript)~="function" or type(target.HookScript)~="function" then return end
-    -- Respeto al scroll que ya tenga el cliente u otro addon.
-    -- HookScript preserves any existing handler. A handler already attached to
-    -- the same target may also scroll; avoid double movement by using our own
-    -- listener only on a separate, unclaimed ContentsFrame when possible.
-    if safe(target.GetScript,target,"OnMouseWheel") then
-        local content=tracker.ContentsFrame
-        if content and content ~= target and canMove(content)
-            and type(content.HookScript)=="function"
-            and type(content.EnableMouseWheel)=="function"
-            and not safe(content.GetScript,content,"OnMouseWheel") then
-            target=content
-        else return end
-    end
-    oldWheelEnabled = type(target.IsMouseWheelEnabled)=="function"
-        and safe(target.IsMouseWheelEnabled,target)==true or false
-    local ok = pcall(target.HookScript,target,"OnMouseWheel",function(self,delta)
-        if self ~= wheelTracker or (not inCombat() and unsafe())
-            or not scrollRows or not readable(delta) or type(delta) ~= "number" or delta==0 then return end
-        local step = delta > 0 and -1 or 1
-        local index = scrollIndex + step
-        if index < 1 or index > #scrollRows then return end
-        if step > 0 and scrollLast >= #scrollRows then return end
-        scrollIndex, scrollKey = index, nil
-        refreshVisual(false, "ui.wheel")
-    end)
-    if ok then
-        wheelHooked,wheelTracker=true,target
-        pcall(target.EnableMouseWheel,target,overflow or oldWheelEnabled)
-        return safe(target.IsMouseWheelEnabled,target)==true
-    end
-    return false
+    if safe(overlayRoot.IsMouseWheelEnabled,overlayRoot)~=wanted then overlayRoot:EnableMouseWheel(wanted) end
+    return wanted
 end
 
 local scheduled, pendingNative, pendingSources = false, false, {}
@@ -1276,7 +1208,6 @@ scheduleVisual = function(fromNative, source)
         pendingNative,pendingSources = false,{}
         if unsafe() then if inCombat() then pendingCombat=true end;return end
         installHooks()
-        if not wheelHooked then configureWheel() end
         refreshVisual(native,sources)
     end
     if C_Timer and type(C_Timer.After) == "function" then
@@ -1380,7 +1311,7 @@ function Zones.GetDiagnosticState()
         index=scrollIndex, last=scrollLast, rows=scrollRows and #scrollRows or 0,
         key=scrollKey, query=searchQuery, native=nativeWatches, watches=totalWatches,
         auxiliary=auxiliary, geometry=geometry, collapsed=collapsed,
-        viewport=lastViewport, contentHeight=lastContentHeight,
+        viewport=lastViewport, contentHeight=lastContentHeight, nativeFallback=nativeFallbackReason,
         capacity=ns.NativeCapacity and ns.NativeCapacity.GetState()}
 end
 function Zones.Debug()
@@ -1393,7 +1324,11 @@ function Zones.Debug()
 end
 eventFrame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
-        -- Combat entry is not a presentation invalidation.
+        -- Do not try to repair secure native geometry after lockdown.
+        pendingCombat=true
+        nativeFallback("combat_entry")
+        if searchBox and safe(searchBox.IsProtected,searchBox)==false
+            and safe(searchBox.HasFocus,searchBox)==true then pcall(searchBox.ClearFocus,searchBox) end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then

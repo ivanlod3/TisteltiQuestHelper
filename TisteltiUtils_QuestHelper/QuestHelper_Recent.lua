@@ -49,9 +49,35 @@ local function colorFor(kind)
 end
 local function hideGlow(rec)
     if rec and rec.questID then
-        rec.glow:Hide(); rec.edge:Hide(); rec.questID, rec.kind = nil, nil
+        rec.glow:Hide(); rec.questID, rec.kind = nil, nil
         if ns.Perf then ns.Perf.Count("recent.texture.write") end
     end
+end
+-- No glow over a native quest action: exact title bounds, no external edge.
+-- An item with unreadable/overlapping geometry suppresses the decoration.
+local function rect(frame)
+    local l,t,r,b=safe(frame.GetLeft,frame),safe(frame.GetTop,frame),
+        safe(frame.GetRight,frame),safe(frame.GetBottom,frame)
+    local scale=safe(frame.GetEffectiveScale,frame)
+    if type(l)~="number" or type(t)~="number" or type(r)~="number"
+        or type(b)~="number" or type(scale)~="number" or scale<=0 or r<=l or t<=b then return end
+    return l*scale,t*scale,r*scale,b*scale
+end
+local function titleClearOfItem(block)
+    local ok,a,b=pcall(function()return block.ItemButton,block.itemButton end)
+    if not ok or (issecretvalue and (issecretvalue(a) or issecretvalue(b))) then return false end
+    local function clear(item)
+        if item==nil then return true end
+        if not readable(item) then return false end
+        local got,l,t,r,d=pcall(rect,block.HeaderText)
+        local good,il,it,ir,ib=pcall(rect,item)
+        return got and good and l~=nil and il~=nil
+            and (r<=il or ir<=l or t<=ib or it<=d)
+    end
+    return clear(a) and clear(b)
+end
+local function hideAll()
+    for _,rec in pairs(glowByBlock) do hideGlow(rec) end
 end
 local function paint(block, id)
     if not block or not block.HeaderText or isUnsafe() then return end
@@ -66,29 +92,24 @@ local function paint(block, id)
     local kind = recent[id] and recent[id].expires > GetTime() and recent[id].kind
     local r, g, b = colorFor(kind)
     local rec = glowByBlock[block]
-    if not r then
+    if not r or not titleClearOfItem(block) then
         hideGlow(rec)
         return
     end
+    if rec and rec.title~=block.HeaderText then hideGlow(rec);rec=nil end
     if not rec then
         local title = block.HeaderText
-        local glow = block:CreateTexture(nil, "OVERLAY", nil, -1)
-        glow:SetPoint("TOPLEFT", title, "TOPLEFT", -5, 4)
-        glow:SetPoint("BOTTOMRIGHT", title, "BOTTOMRIGHT", 5, -4)
-        local edge = block:CreateTexture(nil, "OVERLAY")
-        edge:SetPoint("TOPRIGHT", title, "TOPLEFT", -3, 3)
-        edge:SetPoint("BOTTOMRIGHT", title, "BOTTOMLEFT", -3, -3)
-        edge:SetWidth(4)
-        rec = {glow = glow, edge = edge}
+        local glow = block:CreateTexture(nil, "BACKGROUND", nil, -1)
+        glow:SetPoint("TOPLEFT", title, "TOPLEFT", 0, 0)
+        glow:SetPoint("BOTTOMRIGHT", title, "BOTTOMRIGHT", 0, 0)
+        rec = {glow = glow, title=title}
         glowByBlock[block] = rec
     end
     if rec.questID == id and rec.kind == kind then return end
     rec.questID, rec.kind = id, kind -- pooled block can later belong to another quest
     if ns.Perf then ns.Perf.Count("recent.texture.write") end
     rec.glow:SetColorTexture(r, g, b, 0.38)
-    rec.edge:SetColorTexture(r, g, b, 1)
     rec.glow:Show()
-    rec.edge:Show()
 end
 function Recent.Decorate(module, quest, shown)
     if not module or not quest or isUnsafe() then return end
@@ -121,7 +142,7 @@ end
 -- After Blizzard has finished laying out its quest rows, decorate only the
 -- actual rendered, currently watched blocks. No native repositioning/redraw.
 function Recent.RepaintRendered()
-    if isUnsafe() then return end
+    if isUnsafe() then hideAll();return end
     if not active() then for _,rec in pairs(glowByBlock) do hideGlow(rec) end; return end
     if ns.Perf then ns.Perf.Count("recent.repaint") end
     local module = _G.QuestObjectiveTracker
@@ -344,7 +365,7 @@ function Recent.Initialize()
     for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "QUEST_ACCEPTED",
         "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED",
         "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_COMPLETE", "QUEST_DATA_LOAD_RESULT",
-        "PLAYER_REGEN_ENABLED"}) do
+        "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED"}) do
         pcall(events.RegisterEvent, events, event)
     end
 end
@@ -370,6 +391,7 @@ function Recent.RefreshSettings(key)
     end
 end
 events:SetScript("OnEvent", function(_, event, a, b)
+    if event=="PLAYER_REGEN_DISABLED" then hideAll();return end
     if not active() then return end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         tryNativeHook()

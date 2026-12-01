@@ -22,6 +22,10 @@ local function node(kind,parent)
   return a and a[2]:GetLeft()+a[2]:GetWidth()+a[4]-self:GetLeft() or self.width
  end
  function n:GetHeight()return self.height end
+ function n:GetEffectiveScale()return (self.parent and self.parent:GetEffectiveScale() or 1)*(self.scale or 1)end
+ function n:SetScale(v)self.scale=v end
+ function n:EnableMouse(v)self.mouse=v end
+ function n:GetChildren()local out={};for _,f in ipairs(frames)do if f.parent==self and f.kind~="text" and f.kind~="font" and f.kind~="texture" then out[#out+1]=f end end;return unpack(out)end
  function n:GetTop()
   local a=self:Anchor('TOP') or self:Anchor('TOPLEFT')
   if a then local top=a[2]:GetTop();if top==nil then return nil end;return top-(a[3]=='BOTTOM' and a[2]:GetHeight() or 0)+a[5] end
@@ -64,6 +68,7 @@ local function node(kind,parent)
  frames[#frames+1]=n;return n
 end
 CreateFrame=function(kind,_,parent)return node(kind,parent)end
+UIParent=node("ui");UIParent.left=0;UIParent.top=1000
 InCombatLockdown=function()return combat end
 local queue={}
 C_Timer={After=function(_,f)queue[#queue+1]=f end}
@@ -195,7 +200,9 @@ end
 local nativeIDs={}
 for _,id in ipairs(ids)do local b=tracker:GetExistingBlock(id);if b and b.used then nativeIDs[id]=true end end
 local seen={}
-for i=1,40 do for _,g in ipairs(checkPage().geometry)do seen[g.id]=true end;tracker.scripts.OnMouseWheel(tracker,-1)end
+local overlay;for _,f in ipairs(frames)do if f.parent==UIParent and f.scripts.OnMouseWheel then overlay=f end end
+assert(overlay,"missing independent wheel")
+for i=1,40 do for _,g in ipairs(checkPage().geometry)do seen[g.id]=true end;overlay.scripts.OnMouseWheel(overlay,-1)end
 for id in pairs(nativeIDs) do assert(seen[id],"unreachable native row "..id) end
 for id in pairs(seen) do assert(nativeIDs[id],"non-native row "..id) end
 -- Check presentation immediately after the original container Update,
