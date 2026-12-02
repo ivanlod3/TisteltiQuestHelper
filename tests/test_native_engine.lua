@@ -1,4 +1,5 @@
 local root, reference=assert(arg[1]),assert(arg[2])
+local identityContract=arg[3]=="--identity-contract"
 local frames, watchWrites, nativeCalls, combat = {}, 0, 0, false
 local function node(kind,parent)
  local n={kind=kind,parent=parent,anchors={},width=240,height=28,shown=true,writes=0,scripts={},clamp={0,0,0,0}}
@@ -240,6 +241,17 @@ container:Update()
 local function nativeCount(m)local n=0;for _,id in ipairs(ids)do local b=m:GetExistingBlock(id);if b and b.used then n=n+1 end end;return n end
 assert(nativeCount(tracker)>0 and nativeCount(tracker)<23,'native reference truncates')
 local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos','UpdateSingle','CanFitBlock','GetBlock'})do originals[k]=tracker[k]end
+-- Third-party adapters attach to the native global instance, not to an
+-- addon-private pointer. This reproduces the observable AddBlock/Sweep
+-- contract used by Spoken, without copying its code.
+local originalContent,originalHeader=tracker.ContentsFrame,tracker.Header
+local originalWidth=tracker:GetWidth()
+local beforeHooks,afterHooks={},{}
+if identityContract then
+ hooksecurefunc(tracker,"AddBlock",function(_,block)
+  if type(block.id)=="number" then beforeHooks[block]=block.id end
+ end)
+end
 local opts={trackerNativeEngine=true,trackerZoneSections=true,trackerScrollBeta=true,trackerSearchButton=true,trackerSortMode='native'}
 local ns={Config={Get=function(k)return opts[k]==true end,Settings=function()return opts end}}
 for _,file in ipairs({'QuestHelper_TrackerSort.lua','QuestHelper_NativeLayoutPlan.lua','QuestHelper_NativeTracker.lua','QuestHelper_NativeCapacity.lua','QuestHelper_TrackerZones.lua'})do assert(loadfile(root..'/'..file))('addon',ns)end
@@ -248,6 +260,49 @@ Z.Initialize()
 local ev;for _,f in ipairs(frames)do if f.scripts.OnEvent then ev=f end end
 assert(ev);ev.scripts.OnEvent(ev,'PLAYER_ENTERING_WORLD');drain()
 local active=assert(E.GetActive(),E.GetReason())
+if identityContract then
+ local failures=0
+ local function check(id,ok)
+  print((ok and "PASS " or "FAIL ")..id)
+  if not ok then failures=failures+1 end
+ end
+ hooksecurefunc(_G.QuestObjectiveTracker,"AddBlock",function(_,block)
+  if type(block.id)=="number" then afterHooks[block]=block.id end
+ end)
+ active:MarkDirty();drain()
+ check("NATIVE-01 original module instance draws the live rows",active==tracker and _G.QuestObjectiveTracker==tracker)
+ check("NATIVE-02 original module remains registered",container:HasModule(tracker))
+ check("NATIVE-03 original quest events remain registered",tracker:IsEventRegistered("QUEST_LOG_UPDATE") and tracker:IsEventRegistered("QUEST_WATCH_LIST_CHANGED"))
+ check("NATIVE-04 original header and content identities retained",active.Header==originalHeader and active.ContentsFrame==originalContent)
+ check("NATIVE-05 original content width retained",active.ContentsFrame:GetWidth()==originalWidth)
+ local allBefore,allAfter,allSweep,seen=true,true,true,0
+ for _,id in ipairs(ids) do
+  local block=active:GetExistingBlock(id)
+  if block and block.used then
+   seen=seen+1
+   allBefore=allBefore and beforeHooks[block]==id
+   allAfter=allAfter and afterHooks[block]==id
+   allSweep=allSweep and tracker:GetExistingBlock(id)==block
+  end
+ end
+ check("ADDON-01 hooks installed before activation see live rows",seen>0 and allBefore)
+ check("ADDON-02 hooks installed after activation see live rows",seen>0 and allAfter)
+ check("ADDON-03 global block lookup finds the same rendered rows",seen>0 and allSweep)
+ -- Analytic horizontal boundary check using the exact pinned native
+ -- offsets and base POI template dimensions; the frame mock is not a
+ -- rendering engine and cannot model the actual clipping/hit-test.
+ local nativePOILeft=tracker.blockOffsetX-7-20
+ local scroll=active.tqhScroll
+ local leftInset=scroll and active.ContentsFrame:GetLeft()-scroll:GetLeft()
+ check("GEOM-01 base POI hitbox fits horizontal clipping rectangle",
+     not scroll or (type(leftInset)=="number" and leftInset+nativePOILeft>=0))
+ local nativePOIArtLeft=tracker.blockOffsetX-7-10-16
+ check("GEOM-02 normal 32-unit POI artwork fits clipping rectangle",
+     not scroll or (type(leftInset)=="number" and leftInset+nativePOIArtLeft>=0))
+ assert(failures==0,("native compatibility contract: %d violations"):format(failures))
+ print("OK native identity, third-party hooks and horizontal boundary contract")
+ return
+end
 assert(_G.QuestObjectiveTracker==tracker and active~=tracker)
 assert(container:HasModule(active) and not container:HasModule(tracker))
 assert(not tracker:IsShown() and not tracker:IsEventRegistered('QUEST_LOG_UPDATE'))

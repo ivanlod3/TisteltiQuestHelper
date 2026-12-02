@@ -25,6 +25,9 @@ jobs:
           done
       - name: Regression tests
         run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference
+      - name: 0.7.63 identity and compatibility acceptance gate
+        if: github.ref == 'refs/heads/experiment/native-layout-engine'
+        run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference --identity-contract
       - name: Verify release package
         run: python3 scripts/package.py
       - uses: actions/upload-artifact@v4

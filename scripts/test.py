@@ -12,7 +12,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--lua', default='lua')
     parser.add_argument('--native-reference', type=Path)
+    parser.add_argument('--identity-contract', action='store_true',
+                        help='Run the 0.7.63 native compatibility contract. Expected RED on 0.7.62.')
     args = parser.parse_args()
+    if args.identity_contract and not args.native_reference:
+        parser.error('--identity-contract requires --native-reference')
     # Lua 5.1 uses unpack; 5.4 uses table.unpack. Normalize only in the harness.
     command = [args.lua, '-e', 'unpack=unpack or table.unpack; table.unpack=table.unpack or unpack']
     toc = ADDON / 'TisteltiUtils_QuestHelper.toc'
@@ -47,6 +51,8 @@ def main():
             if not (args.native_reference / filename).is_file():
                 parser.error('Missing native reference: ' + filename)
         cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve()]))
+        if args.identity_contract:
+            cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--identity-contract']))
     for name, paths in cases:
         subprocess.run(command + [str(ROOT/'tests'/name), *map(str,paths)], check=True)
         print('PASS ' + name, flush=True)
