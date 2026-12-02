@@ -45,16 +45,18 @@ function Plan.Build(infos,options)
             matched=safe(options.matches,id,quest)
             if type(matched)~="boolean" then return nil,"unreadable-search" end
         end
-        if matched then
-            entries[#entries+1]={id=id,quest=quest,info=info,zone=zone,original=i}
-        end
+        -- Sort the complete watch list first so cached metadata includes
+        -- rows hidden by a search (which can be cleared during combat).
+        entries[#entries+1]={id=id,quest=quest,info=info,zone=zone,original=i,matched=matched}
     end
     if options.order then
         local ok=pcall(options.order,entries,grouped)
         if not ok then return nil,"sort-failed" end
     end
-    local rows,zone={},nil
+    local rows,zone,matchedCount={},nil,0
     for _,entry in ipairs(entries) do
+        if entry.matched then
+        matchedCount=matchedCount+1
         if grouped and entry.zone~=zone then
             zone=entry.zone
             local collapsed=false
@@ -72,8 +74,9 @@ function Plan.Build(infos,options)
             hidden=value
         end
         rows[#rows+1]={kind="quest",entry=entry,hidden=hidden}
+        end
     end
-    return {rows=rows,matched=#entries,sourceCount=count}
+    return {rows=rows,matched=matchedCount,sourceCount=count}
 end
 
 -- Adapter contract: native layout calls this exactly once in its enumeration.

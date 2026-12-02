@@ -89,8 +89,8 @@ end
 local function hideAll()
     for _,rec in pairs(glowByBlock) do hideGlow(rec) end
 end
-local function paint(block, id)
-    if not block or not canPaint() then return end
+local function paint(block, id, checkedCombat)
+    if not block or (not checkedCombat and not canPaint()) then return end
     if not readable(block.HeaderText) then return end
     -- GetExistingBlock can return a pooled row whose owner has already changed.
     -- Never colour a released block or one assigned to a different quest.
@@ -171,7 +171,7 @@ function Recent.RepaintRendered()
                 and readable(block.used) and block.used==true
                 and readable(block.HeaderText) and safe(block.IsShown,block)==true then
                 painted[block]=true
-                paint(block,id)
+                paint(block,id,true)
             end
             block=block.nextBlock
         end

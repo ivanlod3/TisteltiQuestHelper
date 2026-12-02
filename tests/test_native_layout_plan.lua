@@ -46,6 +46,16 @@ assert(seq(plan)=="zone:A,zone:B,3,1")
 local search=assert(build(true,"level_desc",{searching=true,matches=function(id)return id==2 end,collapsed=function()return true end}))
 assert(seq(search)=="zone:A,2","search must reveal a match in a folded zone")
 assert(seq(assert(build(true,"native",{searching=true,matches=function()return false end})))=="")
+-- Sorting while a search is active must prime all watched quests, not only
+-- its visible match. A restricted-state search clear uses the same comparator.
+local warm=assert(build(true,"level_desc",{searching=true,matches=function(id)return id==2 end}))
+assert(warm.matched==1)
+local oldLevel,oldTitle=C_QuestLog.GetQuestDifficultyLevel,C_QuestLog.GetTitleForQuestID
+C_QuestLog.GetQuestDifficultyLevel=function()error("restricted difficulty read")end
+C_QuestLog.GetTitleForQuestID=function()error("restricted title read")end
+local cached=assert(build(true,"level_desc",{order=function(entries,g)ns.TrackerSort.Order(entries,g,true)end}))
+assert(seq(cached)=="zone:A,4,2,zone:B,3,1")
+C_QuestLog.GetQuestDifficultyLevel,C_QuestLog.GetTitleForQuestID=oldLevel,oldTitle
 local invalid,reason=build(true,"native",{searching=true,matches=function(id)if id==2 then return nil else return true end end})
 assert(not invalid and reason=="unreadable-search")
 invalid,reason=build(true,"native",{collapsed=function()return nil end})

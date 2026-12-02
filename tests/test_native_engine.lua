@@ -147,8 +147,8 @@ for id=1,23 do
 end
 QuestCache={Get=function(_,id)return quests[id]end}
 C_QuestLog={GetNumQuestWatches=function()return #ids end,GetQuestIDForQuestWatchIndex=function(i)return ids[i]end,
- GetNumQuestLogEntries=function()return #ids+1 end,
- GetInfo=function(i)if i==1 then return {isHeader=true,title='Zona'}end;return {questID=ids[i-1]}end,
+ GetNumQuestLogEntries=function()return 24 end,
+ GetInfo=function(i)if i==1 then return {isHeader=true,title='Zona'}end;return {isHeader=false,questID=questAtIndex[i-1]}end,
  GetTitleForQuestID=function(id)return quests[id].title end,
  GetQuestDifficultyLevel=function(id)return id end,
  GetLogIndexForQuestID=function(id)return logIndex[id] end,
@@ -257,10 +257,10 @@ assert(rebound.questID==2 and rebound.questLogIndex==4)
 rebound:GetScript('OnClick')(rebound);assert(clickedQuest==2,"stale item action after quest index swap")
 combat=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
 -- Recycling when a watched quest disappears and returns.
-table.remove(ids,2);active:MarkDirty();drain()
+table.remove(ids,2);ev.scripts.OnEvent(ev,'QUEST_WATCH_LIST_CHANGED');active:MarkDirty();drain()
 assert(not active:GetExistingBlock(2),"removed watch remained in native pool")
 assert(not rebound:IsShown(),"released item remained visible")
-table.insert(ids,2,2);active:MarkDirty();drain()
+table.insert(ids,2,2);ev.scripts.OnEvent(ev,'QUEST_WATCH_LIST_CHANGED');active:MarkDirty();drain()
 local restored=assert(active:GetExistingBlock(2).ItemButton)
 restored:GetScript('OnClick')(restored);assert(clickedQuest==2)
 Z.ToggleZone('Zona');drain();assert(layout().native==0)

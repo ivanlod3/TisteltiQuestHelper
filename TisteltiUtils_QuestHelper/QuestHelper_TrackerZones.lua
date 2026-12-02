@@ -8,7 +8,6 @@ ns.TrackerZones=Zones
 local zoneByID,cacheDirty={},true
 local searchQuery,searchCorpus="",{}
 local searchButton,searchBox,searchAnchor,searchVisible,searchClosing,resumeSearch
-local cachedRank,cachedMode={},nil
 local lastWatchCount
 local events=CreateFrame("Frame")
 local initialized=false
@@ -55,16 +54,21 @@ local function refreshZoneCache()
     end
     for i = 1, count do
         local item = safe(Q.GetInfo, i)
-        if type(item) == "table" then
-            if readable(item.isHeader) and item.isHeader == true then
-                if readable(item.title) and type(item.title) == "string" and item.title ~= "" then
-                    current = item.title
-                end
-            elseif readable(item.questID) and type(item.questID) == "number" then
-                result[item.questID] = current
-            end
+        if type(item) ~= "table" or not readable(item.isHeader) or type(item.isHeader)~="boolean" then
+            cacheDirty=true
+            return
+        end
+        if item.isHeader then
+            if not readable(item.title) or type(item.title)~="string" or item.title=="" then cacheDirty=true;return end
+            current=item.title
+        elseif readable(item.questID) and type(item.questID)=="number" and item.questID>0 then
+            result[item.questID]=current
+        else
+            cacheDirty=true
+            return
         end
     end
+    if safe(Q.GetNumQuestLogEntries)~=count then cacheDirty=true;return end
     zoneByID = result
 end
 local function findZone(id)
@@ -115,24 +119,6 @@ local function searchMatches(id, quest)
 end
 
 function Zones.HasSearch() return searchQuery~="" end
-local function orderCached(entries,grouped)
-    local mode=ns.TrackerSort.Mode()
-    local byZone=grouped or ns.TrackerSort.NeedsZone()
-    if mode=="native" and not grouped then return end
-    table.sort(entries,function(a,b)
-        if byZone and a.zone~=b.zone then
-            if a.zone=="Otras misiones" then return false end
-            if b.zone=="Otras misiones" then return true end
-            return lower(a.zone)<lower(b.zone) or (lower(a.zone)==lower(b.zone) and a.zone<b.zone)
-        end
-        local ar=cachedMode==mode and cachedRank[a.id] or nil
-        local br=cachedMode==mode and cachedRank[b.id] or nil
-        if ar and br and ar~=br then return ar<br end
-        if ar and not br then return true end
-        if br and not ar then return false end
-        return a.original<b.original
-    end)
-end
 function Zones.BuildPlan(infos)
     local limited=unsafe()
     local grouped=option("trackerZoneSections")
@@ -152,8 +138,7 @@ function Zones.BuildPlan(infos)
     end
     local folds=folded()
     local function sort(entries,g)
-        if limited then orderCached(entries,g)
-        else ns.TrackerSort.Order(entries,g) end
+        ns.TrackerSort.Order(entries,g,limited)
     end
     local plan,reason=ns.NativeLayoutPlan.Build(infos,{
         grouped=grouped,needsZone=needZone,searching=searchQuery~="",
@@ -164,13 +149,6 @@ function Zones.BuildPlan(infos)
         matches=searchMatches,order=sort,
         collapsed=function(zone)return folds[zone]==true end,
     })
-    if plan and not limited then
-        cachedRank={}
-        cachedMode=ns.TrackerSort.Mode()
-        for i,row in ipairs(plan.rows) do
-            if row.kind=="quest" then cachedRank[row.entry.id]=i end
-        end
-    end
     return plan,reason
 end
 function Zones.ToggleZone(zone)
@@ -312,7 +290,7 @@ function Zones.Initialize()
     if initialized then return end
     initialized=true
     for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED",
-        "QUEST_LOG_UPDATE","QUEST_ACCEPTED","QUEST_REMOVED","QUEST_TURNED_IN","QUEST_DATA_LOAD_RESULT","PLAYER_LEVEL_UP"}) do
+        "QUEST_LOG_UPDATE","QUEST_ACCEPTED","QUEST_REMOVED","QUEST_TURNED_IN","QUEST_DATA_LOAD_RESULT","PLAYER_LEVEL_UP","QUEST_WATCH_LIST_CHANGED","QUEST_WATCH_UPDATE","UNIT_QUEST_LOG_CHANGED"}) do
         events:RegisterEvent(event)
     end
     if type(IsLoggedIn)=="function" and safe(IsLoggedIn)==true then recover() end
@@ -374,9 +352,11 @@ function Zones.Debug()
         .." viewport="..tostring(s.viewport).." contenido="..tostring(s.contentHeight).." plan="..tostring(s.nativeFallback))
 end
 function Zones.Diagnose() Zones.Debug() end
-events:SetScript("OnEvent",function(_,event)
+events:SetScript("OnEvent",function(_,event,unit)
+    if event=="UNIT_QUEST_LOG_CHANGED" and (not readable(unit) or unit~="player") then return end
     if event=="QUEST_LOG_UPDATE" or event=="QUEST_ACCEPTED" or event=="QUEST_REMOVED"
-        or event=="QUEST_TURNED_IN" or event=="QUEST_DATA_LOAD_RESULT" or event=="PLAYER_LEVEL_UP" then
+        or event=="QUEST_TURNED_IN" or event=="QUEST_DATA_LOAD_RESULT" or event=="PLAYER_LEVEL_UP"
+        or event=="QUEST_WATCH_LIST_CHANGED" or event=="QUEST_WATCH_UPDATE" or event=="UNIT_QUEST_LOG_CHANGED" then
         -- Invalidate metadata only; the native quest module owns scheduling.
         cacheDirty=true
         if not unsafe() then searchCorpus={} end

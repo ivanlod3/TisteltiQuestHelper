@@ -38,23 +38,27 @@ function Sort.NeedsZone()
     local mode = Sort.Mode()
     return mode == "zone" or mode == "zone_level_asc" or mode == "zone_level_desc"
 end
-local function difficulty(id)
+local difficultyCache={}
+local function difficulty(id,cacheOnly)
+    if cacheOnly then return difficultyCache[id] end
     local level = safe(Q and Q.GetQuestDifficultyLevel, id)
-    if type(level) == "number" then return level end
+    if type(level) == "number" then difficultyCache[id]=level;return level end
     local index = safe(Q and Q.GetLogIndexForQuestID, id)
     if type(index) == "number" and index > 0 then
         local info = safe(Q and Q.GetInfo, index)
         if type(info) == "table" and readable(info.difficultyLevel)
             and type(info.difficultyLevel) == "number" then
+            difficultyCache[id]=info.difficultyLevel
             return info.difficultyLevel
         end
     end
-    return nil
+    return difficultyCache[id]
 end
 -- Al aplicar/quitar el filtro cambia el orden interno de las watches.
 -- Un nombre leído previamente nunca debe perderse durante ese intercambio.
 local titleCache = {}
-local function title(id, quest)
+local function title(id, quest, cacheOnly)
+    if cacheOnly then return titleCache[id] or "" end
     local name = safe(Q and Q.GetTitleForQuestID, id)
     if type(name) ~= "string" or name == "" then
         local index = safe(Q and Q.GetLogIndexForQuestID, id)
@@ -79,7 +83,7 @@ end
 -- Con zonas, siempre ordena ALFABETICAMENTE las zonas; despues aplica el
 -- criterio del usuario dentro de cada zona. Igualdad => orden nativo estable.
 -- Metadatos ausentes => al final y sin perder ni ocultar la mision.
-function Sort.Order(entries, grouped)
+function Sort.Order(entries, grouped, cacheOnly)
     local mode = Sort.Mode()
     if mode == "native" and not grouped then return end
     local byZone = grouped or Sort.NeedsZone()
@@ -99,10 +103,10 @@ function Sort.Order(entries, grouped)
             entry.sortZone = foldName(zone)
         end
         if byLevel then
-            entry.sortLevel = type(entry.id) == "number" and difficulty(entry.id) or nil
+            entry.sortLevel = type(entry.id) == "number" and difficulty(entry.id,cacheOnly) or nil
         end
         if byName then
-            entry.sortTitle = type(entry.id) == "number" and title(entry.id, entry.quest) or ""
+            entry.sortTitle = type(entry.id) == "number" and title(entry.id, entry.quest,cacheOnly) or ""
         end
     end
     table.sort(entries, function(a,b)
