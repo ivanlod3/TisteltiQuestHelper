@@ -110,7 +110,7 @@ tContains=function(a,v)for _,x in ipairs(a)do if x==v then return true end end r
 tDeleteItem=function(a,v)for i,x in ipairs(a)do if x==v then table.remove(a,i);return end end end
 EnumUtil={MakeEnum=function(...)local t={};for i=1,select('#',...)do t[select(i,...)]=i end;return t end}
 Enum={QuestClassification={Campaign=9}}
-ObjectiveTrackerSlidingMixin={ClearFanfares=noop}
+ObjectiveTrackerSlidingMixin={EndSlide=function(self) self.slideInfo=nil end}
 AutoQuestPopupTrackerMixin={AddAutoQuestObjectives=noop}
 ObjectiveTrackerAnimLineMixin={};ObjectiveTrackerAnimLineState={Present=1,Completed=2,Completing=3,Faded=4}
 TRACKER_HEADER_QUESTS='Misiones';QUEST_WATCH_QUEST_READY='Lista';OBJECTIVE_TRACKER_COLOR={Complete={}}
