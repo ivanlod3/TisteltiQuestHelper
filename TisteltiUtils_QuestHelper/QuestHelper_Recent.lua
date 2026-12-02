@@ -42,6 +42,16 @@ local nativeHooked = false
 local function isUnsafe()
     return not allowed()
 end
+-- Decoration is not a protected action. In combat only use cached public
+-- progress and the active module's coherent, readable generation.
+local function combatPresentation()
+    local engine=ns.NativeTracker
+    return engine and engine.GetActive and engine.GetActive()
+        and engine.CanPresent and safe(engine.CanPresent)==true
+end
+local function canPaint()
+    return not isUnsafe() or combatPresentation()
+end
 local function colorFor(kind)
     if kind == "NUEVA" then return 1, 0.76, 0.16 end
     if kind == "AVANCE" then return 0.25, 0.71, 1 end
@@ -80,7 +90,8 @@ local function hideAll()
     for _,rec in pairs(glowByBlock) do hideGlow(rec) end
 end
 local function paint(block, id)
-    if not block or not block.HeaderText or isUnsafe() then return end
+    if not block or not canPaint() then return end
+    if not readable(block.HeaderText) then return end
     -- GetExistingBlock can return a pooled row whose owner has already changed.
     -- Never colour a released block or one assigned to a different quest.
     if not readable(block.id) or block.id ~= id
@@ -112,7 +123,7 @@ local function paint(block, id)
     rec.glow:Show()
 end
 function Recent.Decorate(module, quest, shown)
-    if not module or not quest or isUnsafe() then return end
+    if not module or not quest or not canPaint() then return end
     local id = safe(quest.GetID, quest)
     if type(id) ~= "number" or id <= 0 then return end
     local block = safe(module.GetExistingBlock, module, id)
@@ -120,7 +131,10 @@ function Recent.Decorate(module, quest, shown)
         and readable(block.used) and block.used == true then paint(block, id) end
 end
 local function updateDecoration(id)
-    if isUnsafe() then return end
+    if isUnsafe() then
+        if combatPresentation() then Recent.RepaintRendered() end
+        return
+    end
     if type(id) == "number" then
         local module = (ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker)
         local block = module and safe(module.GetExistingBlock, module, id)
@@ -142,7 +156,28 @@ end
 -- After Blizzard has finished laying out its quest rows, decorate only the
 -- actual rendered, currently watched blocks. No native repositioning/redraw.
 function Recent.RepaintRendered()
-    if isUnsafe() then hideAll();return end
+    if isUnsafe() then
+        if not active() or not combatPresentation() then hideAll();return end
+        -- Do not query quest journal or secret watch data in this path.
+        -- The linked list is the just-completed native layout generation.
+        local module=ns.NativeTracker.GetActive()
+        local painted,seen={},{}
+        local block=module.firstBlock
+        local n=0
+        while readable(block) and not seen[block] and n<500 do
+            seen[block]=true;n=n+1
+            local id=block.id
+            if readable(id) and type(id)=="number" and id>0
+                and readable(block.used) and block.used==true
+                and readable(block.HeaderText) and safe(block.IsShown,block)==true then
+                painted[block]=true
+                paint(block,id)
+            end
+            block=block.nextBlock
+        end
+        for b,rec in pairs(glowByBlock) do if not painted[b] then hideGlow(rec) end end
+        return
+    end
     if not active() then for _,rec in pairs(glowByBlock) do hideGlow(rec) end; return end
     if ns.Perf then ns.Perf.Count("recent.repaint") end
     local module = (ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker)
@@ -391,7 +426,7 @@ function Recent.RefreshSettings(key)
     end
 end
 events:SetScript("OnEvent", function(_, event, a, b)
-    if event=="PLAYER_REGEN_DISABLED" then hideAll();return end
+    if event=="PLAYER_REGEN_DISABLED" then Recent.RepaintRendered();return end
     if not active() then return end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         tryNativeHook()

@@ -127,16 +127,18 @@ GetQuestLogCompletionText=function()return nil end
 QuestMapFrame_GetFocusedQuestID=function()return 0 end
 IsQuestSequenced=function()return false end
 SetQuestTitleLevelAndDifficultyColor=function(id,title)return '['..id..'] '..title end
-QuestUtil={CanCreateQuestGroup=function()return false end,QuestShowsItemByIndex=function(i)return i==2 or i==4 end}
+local logIndex,questAtIndex={},{}
+local itemQuests={[2]=true,[4]=true}
+QuestUtil={CanCreateQuestGroup=function()return false end,QuestShowsItemByIndex=function(i)return itemQuests[questAtIndex[i]]==true end}
 C_SuperTrack={GetSuperTrackedQuestID=function()return 0 end}
 EditModeManagerFrame={IsEditModeActive=function()return false end}
 ManageFramePositions=noop
 local ids,quests={},{}
 for id=1,23 do
- ids[id]=id
+ ids[id]=id;logIndex[id]=id;questAtIndex[id]=id
  local q={title='Mision '..id,requiredMoney=0}
  function q:GetID()return id end
- function q:GetQuestLogIndex()return id end
+ function q:GetQuestLogIndex()return logIndex[id] end
  function q:IsComplete()return id==23 end
  function q:IsCalling()return false end
  function q:IsDisabledForSession()return false end
@@ -149,17 +151,18 @@ C_QuestLog={GetNumQuestWatches=function()return #ids end,GetQuestIDForQuestWatch
  GetInfo=function(i)if i==1 then return {isHeader=true,title='Zona'}end;return {questID=ids[i-1]}end,
  GetTitleForQuestID=function(id)return quests[id].title end,
  GetQuestDifficultyLevel=function(id)return id end,
- GetLogIndexForQuestID=function(id)return id end,
+ GetLogIndexForQuestID=function(id)return logIndex[id] end,
  GetQuestObjectives=function(id)return {{text='Objetivo '..id}}end,
  IsFailed=function()return false end,GetNextWaypointText=function()return nil end,GetTimeAllowed=function()return nil end,
  AddQuestWatch=function()watchWrites=watchWrites+1 end,RemoveQuestWatch=function()watchWrites=watchWrites+1 end}
 local allocations,releases,clicks=0,0,0
+local clickedQuest
 ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
  allocations=allocations+1
  local b=node('native');b.template=template;b.usedLines={}
  if template=='QuestObjectiveItemButtonTemplate' then
-  b:SetScript('OnClick',function()clicks=clicks+1 end)
-  function b:SetUp(id)self.questID=id end
+  b:SetScript('OnClick',function(self)clicks=clicks+1;clickedQuest=questAtIndex[self.questLogIndex] end)
+  function b:SetUp(index)self.questLogIndex=index;self.questID=questAtIndex[index] end
   return b,true
  end
  b.HeaderText=node('title',b);b.poiButton=node('poi',b);b.HeaderButton=node('button',b)
@@ -232,7 +235,7 @@ end
 local state=layout();assert(state.native==23 and #state.auxiliary==1)
 local item=assert(active:GetExistingBlock(2).ItemButton)
 local click=item:GetScript('OnClick');assert(click and item.questID==2)
-click(item);assert(clicks==1)
+click(item);assert(clicks==1 and clickedQuest==2)
 for i=1,100 do E.Scroll(-1)end
 assert(active.tqhScroll:GetVerticalScroll()==state.contentHeight-state.viewport)
 for i=1,100 do E.Scroll(1)end
@@ -241,10 +244,25 @@ local before=allocations
 for i=1,30 do container:Update();layout();drain() end
 assert(allocations==before,'native pool grew in stable layout')
 assert(item:GetScript('OnClick')==click)
-combat=true;active:MarkDirty();drain();assert(item:IsShown());click(item);assert(clicks==2)
+combat=true;active:MarkDirty();drain();assert(item:IsShown());click(item);assert(clicks==2 and clickedQuest==2)
 item.protected=true;local writes=item.writes;active:MarkDirty();drain()
 assert(item.writes==writes and item:IsShown(),'protected item touched')
 combat=false;item.protected=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
+-- Reassign native log indices while keeping watch identities stable.
+-- The original item action must be rebound by the native layout pass.
+logIndex[2],logIndex[4]=4,2;questAtIndex[2],questAtIndex[4]=4,2
+combat=true;active:MarkDirty();drain()
+local rebound=assert(active:GetExistingBlock(2).ItemButton)
+assert(rebound.questID==2 and rebound.questLogIndex==4)
+rebound:GetScript('OnClick')(rebound);assert(clickedQuest==2,"stale item action after quest index swap")
+combat=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
+-- Recycling when a watched quest disappears and returns.
+table.remove(ids,2);active:MarkDirty();drain()
+assert(not active:GetExistingBlock(2),"removed watch remained in native pool")
+assert(not rebound:IsShown(),"released item remained visible")
+table.insert(ids,2,2);active:MarkDirty();drain()
+local restored=assert(active:GetExistingBlock(2).ItemButton)
+restored:GetScript('OnClick')(restored);assert(clickedQuest==2)
 Z.ToggleZone('Zona');drain();assert(layout().native==0)
 Z.ToggleZone('Zona');drain();assert(layout().native==23)
 local search;for _,f in ipairs(frames)do if f.kind=='EditBox'then search=f end end
@@ -252,6 +270,55 @@ assert(search);search:SetText('Mision 12');drain()
 assert(layout().native==1 and layout().geometry[1].id==12)
 search:SetText('not found');drain();assert(layout().native==0 and #layout().auxiliary==1)
 search:SetText('');drain();assert(layout().native==23)
+-- A search must reveal a match inside a folded zone without losing its fold state.
+Z.ToggleZone('Zona');drain();assert(layout().native==0)
+search:SetText('Mision 12');drain();assert(layout().native==1)
+search:SetText('');drain();assert(layout().native==0)
+Z.ToggleZone('Zona');drain();assert(layout().native==23)
+for _,mode in ipairs({'native','level_asc','level_desc','name','zone','zone_level_asc','zone_level_desc'})do
+ opts.trackerSortMode=mode;Z.RefreshSettings('trackerSortMode');drain()
+ local state=layout();assert(state.native==23)
+ for i=1,100 do E.Scroll(-1)end
+ assert(active.tqhScroll:GetVerticalScroll()==state.contentHeight-state.viewport)
+ search:SetText('Mision 12');drain();assert(layout().native==1 and active.tqhScroll:GetVerticalScroll()==0)
+ search:SetText('');drain()
+end
+-- Integrated profession module using the same actual native module/container
+-- mixins; recipe data itself is mocked. Preserve both native headers.
+local prof=CreateFrame('Frame',nil,container,'ObjectiveTrackerModuleTemplate')
+Mixin(prof,ObjectiveTrackerModuleMixin)
+prof.uiOrder=3;prof.usedBlocks={};prof.headerText='Profesiones'
+prof.blockTemplate='ObjectiveTrackerBlockTemplate';prof.recipeCount=3
+function prof:LayoutContents()
+ for i=1,self.recipeCount do
+  local block=self:GetBlock(i);block:SetHeader('Receta '..i);block.height=50
+  if not self:LayoutBlock(block) then return end
+ end
+end
+_G.ProfessionsRecipeTracker=prof
+C_TradeSkillUI={GetRecipesTracked=function(recraft)
+ local a={};if not recraft then for i=1,prof.recipeCount do a[i]=i end end;return a
+end}
+ObjectiveTrackerManager:SetModuleContainer(prof,container)
+assert(loadfile(root..'/QuestHelper_TrackerAccordion.lua'))('addon',ns)
+ns.TrackerAccordion.Initialize(true)
+drain()
+assert(prof:IsCollapsed() and not active:IsCollapsed(),'initial accordion did not prioritize quests')
+local function checkTogether()
+ assert(active:GetContentsHeight()+prof:GetContentsHeight()+container.moduleSpacing
+    <=container:GetHeight()-container.topModulePadding,'combined modules exceed native budget')
+end
+checkTogether()
+prof:SetCollapsed(false);drain()
+assert(active:IsCollapsed() and not prof:IsCollapsed())
+assert(prof:GetExistingBlock(3) and prof:GetExistingBlock(3).used,'native profession rows truncated despite available room')
+checkTogether()
+active:SetCollapsed(false);drain()
+assert(prof:IsCollapsed() and not active:IsCollapsed())
+checkTogether()
+container:SetHeight(500);drain();checkTogether()
+container:SetHeight(800);drain();checkTogether()
+container:RemoveModule(prof);prof:Hide();_G.ProfessionsRecipeTracker=nil;drain()
 opts.trackerNativeEngine=false;Z.RefreshSettings('trackerNativeEngine');drain()
 assert(E.GetActive()==nil and container:HasModule(tracker) and not container:HasModule(active))
 assert(tracker:IsEventRegistered('QUEST_LOG_UPDATE') and not active:IsEventRegistered('QUEST_LOG_UPDATE'))

@@ -138,11 +138,9 @@ function Zones.BuildPlan(infos)
     local grouped=option("trackerZoneSections")
     local needZone=ns.TrackerSort.NeedsZone()
     if not limited and (grouped or needZone) then
-        cacheDirty=true
         refreshZoneCache()
     end
     if not limited then
-        searchCorpus={}
         if option("trackerSearchButton") then
             for _,info in ipairs(infos) do
                 if readable(info) and readable(info.quest) then
@@ -313,7 +311,8 @@ end
 function Zones.Initialize()
     if initialized then return end
     initialized=true
-    for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do
+    for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED",
+        "QUEST_LOG_UPDATE","QUEST_ACCEPTED","QUEST_REMOVED","QUEST_TURNED_IN","QUEST_DATA_LOAD_RESULT","PLAYER_LEVEL_UP"}) do
         events:RegisterEvent(event)
     end
     if type(IsLoggedIn)=="function" and safe(IsLoggedIn)==true then recover() end
@@ -376,13 +375,20 @@ function Zones.Debug()
 end
 function Zones.Diagnose() Zones.Debug() end
 events:SetScript("OnEvent",function(_,event)
+    if event=="QUEST_LOG_UPDATE" or event=="QUEST_ACCEPTED" or event=="QUEST_REMOVED"
+        or event=="QUEST_TURNED_IN" or event=="QUEST_DATA_LOAD_RESULT" or event=="PLAYER_LEVEL_UP" then
+        -- Invalidate metadata only; the native quest module owns scheduling.
+        cacheDirty=true
+        if not unsafe() then searchCorpus={} end
+        return
+    end
     if event=="PLAYER_REGEN_DISABLED" then
         -- Keep the current query/fold state intact. No protected UI mutations.
         if searchBox and Engine.CanPresent() and safe(searchBox.IsProtected,searchBox)==false
             and safe(searchBox.HasFocus,searchBox)==true then searchBox:ClearFocus() end
     else
         cacheDirty=true
-        if event=="PLAYER_ENTERING_WORLD" then searchCorpus={} end
+        if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_ENABLED" then searchCorpus={} end
         recover()
         if event=="PLAYER_REGEN_ENABLED" and ns.RecentQuests and ns.RecentQuests.RepaintRendered then
             ns.RecentQuests.RepaintRendered()

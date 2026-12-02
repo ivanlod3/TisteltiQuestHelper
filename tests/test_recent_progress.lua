@@ -127,4 +127,26 @@ former.id=999;ns.RecentQuests.RepaintRendered()
 assert(not glow.visible,"combat recycled row retained highlight")
 combat=false;former.id=101;ns.RecentQuests.RepaintRendered()
 assert(glow.visible,"safe highlight did not recover")
-print("OK real progress, mass updates and recycled highlights")
+-- A coherent active module can retain cached highlights in ordinary combat.
+-- No journal reads are permitted on the combat presentation path.
+local engineSafe=true
+local derived={firstBlock=former,GetExistingBlock=QuestObjectiveTracker.GetExistingBlock}
+former.nextBlock=blocks[102]
+ns.NativeTracker={GetActive=function()return derived end,CanPresent=function()return engineSafe end}
+ns.ActiveTracker=function()return derived end
+local oldCount=C_QuestLog.GetNumQuestWatches
+C_QuestLog.GetNumQuestWatches=function()error("combat read of watch list")end
+combat=true;events.event(nil,"PLAYER_REGEN_DISABLED")
+assert(glow.visible,"coherent combat generation lost highlight")
+former.id=999;ns.RecentQuests.RepaintRendered()
+assert(not glow.visible,"recycled combat block retained glow")
+former.id=101;ns.RecentQuests.RepaintRendered()
+assert(glow.visible,"valid cached combat decoration did not recover")
+clock=100;ns.RecentQuests.RepaintRendered()
+assert(not glow.visible,"expired combat decoration remained")
+clock=10;ns.RecentQuests.RepaintRendered()
+assert(glow.visible)
+engineSafe=false;ns.RecentQuests.RepaintRendered()
+assert(not glow.visible,"protected generation retained unsafe decoration")
+combat=false;C_QuestLog.GetNumQuestWatches=oldCount
+print("OK real progress, mass updates, recycled highlights and cached combat presentation")
