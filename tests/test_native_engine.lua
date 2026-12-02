@@ -233,6 +233,11 @@ local function layout()
  return state
 end
 local state=layout();assert(state.native==23 and #state.auxiliary==1)
+assert(state.auxiliary[1].frame.template=='TisteltiQuestHelperZoneBlockTemplate','synthetic row entered native shared template pool')
+for _,id in ipairs(ids)do
+ local b=active:GetExistingBlock(id)
+ assert(b:GetScript('OnMouseWheel')==nil and b:IsMouseClickEnabled()==nil,'native pooled row input was changed')
+end
 local item=assert(active:GetExistingBlock(2).ItemButton)
 local click=item:GetScript('OnClick');assert(click and item.questID==2)
 click(item);assert(clicks==1 and clickedQuest==2)

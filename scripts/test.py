@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / 'TisteltiUtils_QuestHelper'
@@ -16,9 +17,14 @@ def main():
     command = [args.lua, '-e', 'unpack=unpack or table.unpack; table.unpack=table.unpack or unpack']
     toc = ADDON / 'TisteltiUtils_QuestHelper.toc'
     runtime = [line.strip() for line in toc.read_text().splitlines() if line.strip() and not line.startswith('#')]
-    code = ';'.join('assert(loadfile(' + repr(str(ADDON / f)) + '))' for f in runtime)
+    lua_files = [f for f in runtime if f.endswith('.lua')]
+    xml_files = [f for f in runtime if f.endswith('.xml')]
+    assert len(lua_files) + len(xml_files) == len(runtime)
+    code = ';'.join('assert(loadfile(' + repr(str(ADDON / f)) + '))' for f in lua_files)
     subprocess.run(command + ['-e', code], check=True)
-    print('PASS syntax: all ' + str(len(runtime)) + ' TOC-loaded modules', flush=True)
+    for f in xml_files:
+        ET.parse(ADDON / f)
+    print(f'PASS syntax: {len(lua_files)} Lua modules and {len(xml_files)} XML files', flush=True)
     cases = [
         ('test_filter_incomplete.lua', [ADDON]),
         ('test_diagnostics.lua', [ADDON]),

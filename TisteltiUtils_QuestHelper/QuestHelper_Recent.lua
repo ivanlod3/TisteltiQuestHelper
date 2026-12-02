@@ -89,6 +89,9 @@ end
 local function hideAll()
     for _,rec in pairs(glowByBlock) do hideGlow(rec) end
 end
+function Recent.ReleaseBlock(block)
+    hideGlow(glowByBlock[block])
+end
 local function paint(block, id, checkedCombat)
     if not block or (not checkedCombat and not canPaint()) then return end
     if not readable(block.HeaderText) then return end

@@ -207,10 +207,11 @@ local function applyViewport(frame)
 end
 local function createHeading(frame,zone,collapsed)
     local key="tqh-zone:"..zone
-    local row=frame:GetBlock(key,"ObjectiveTrackerBlockTemplate")
+    local row=frame:GetBlock(key,"TisteltiQuestHelperZoneBlockTemplate")
     if not readable(row) then return false end
-    -- This pool belongs to this module and this template is used only for
-    -- its synthetic zone rows (never native quest item or POI buttons).
+    -- Forever's manager shares pools by template (not by parent). The
+    -- addon-specific XML template prevents synthetic rows from ever being
+    -- recycled into a Blizzard quest/profession/other module.
     row.tqhZone=zone
     row.smartNavigationIgnored=true
     row.offsetX=frame.blockOffsetX
@@ -238,7 +239,7 @@ local function createHeading(frame,zone,collapsed)
     return frame:LayoutBlock(row)==true
 end
 local function emptySearch(frame)
-    local row=frame:GetBlock("tqh-search-empty","ObjectiveTrackerBlockTemplate")
+    local row=frame:GetBlock("tqh-search-empty","TisteltiQuestHelperZoneBlockTemplate")
     if not readable(row) then return end
     row.tqhZone=nil
     row:SetHeader("Ninguna misión coincide con la búsqueda.")
@@ -296,33 +297,14 @@ local function installMethods(frame,native)
             return callback(self,quest)
         end)
     end
-    frame.LayoutBlock=function(self,block)
-        local result=native.LayoutBlock(self,block)
-        if result then
-            -- Mouse wheel only; retain native hardware click scripts on children.
-            for _,surface in pairs({block=block}) do
-                if surface and not surface.tqhWheel and read(surface.IsProtected,surface)==false
-                    and type(surface.EnableMouseWheel)=="function" and type(surface.HookScript)=="function" then
-                    local prior=read(surface.GetScript,surface,"OnMouseWheel")
-                    if not prior then
-                        surface:EnableMouseWheel(true)
-                        surface:HookScript("OnMouseWheel",function(_,delta) Engine.Scroll(delta) end)
-                        surface.tqhWheel=true
-                    end
-                end
-            end
+    -- Do not install input scripts, anchors or click flags on shared native
+    -- pooled rows. Wheel handling is confined to our scroll/header/content.
+    -- Release owned decoration before the shared native pool can reassign it.
+    frame.FreeBlock=function(self,block)
+        if ns.RecentQuests and ns.RecentQuests.ReleaseBlock then
+            ns.RecentQuests.ReleaseBlock(block)
         end
-        if result and block.template==self.blockTemplate then
-            -- Native quest header, item and POI controls retain their original
-            -- scripts, attributes and anchors. Only our row's blank surface
-            -- is made click-through so pooled sibling buttons cannot be covered.
-            if block.SetMouseClickEnabled and read(block.IsProtected,block)==false
-                and (not block.tqhClickThrough or read(block.IsMouseClickEnabled,block)==true) then
-                block:SetMouseClickEnabled(false)
-                block.tqhClickThrough=true
-            end
-        end
-        return result
+        return native.FreeBlock(self,block)
     end
     frame.SetCollapsed=function(self,value)
         if restricted() and not canPresent(self) then pending=true;return end

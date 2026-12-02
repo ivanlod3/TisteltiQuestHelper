@@ -1,4 +1,5 @@
 ## Interface: 16001
+## Dependencies: Blizzard_ObjectiveTracker
 ## Title: TisteltiUtils - QuestHelper
 ## Notes-esES: Objetivos, macro de mision, avisos y objetos de mision opcionales para Baganator.
 ## Notes: Native quest tracker enhancements, objective icons, targeting macro and optional quest item markers.
@@ -19,6 +20,7 @@ QuestHelper_NativeCapacity.lua
 QuestHelper_TrackerAccordion.lua
 QuestHelper_HeaderSpace.lua
 QuestHelper_NativeLayoutPlan.lua
+QuestHelper_NativeTemplates.xml
 QuestHelper_NativeTracker.lua
 QuestHelper_TrackerZones.lua
 QuestHelper_ProgressShare.lua
