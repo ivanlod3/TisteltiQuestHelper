@@ -314,6 +314,7 @@ function Zones.HandlesRecent() return Engine.GetActive()~=nil end
 function Zones.GetDiagnosticState()
     local frame=ns.ActiveTracker()
     local active=Engine.GetActive()
+    local profession=Engine.GetActiveProfession and Engine.GetActiveProfession()
     local geometry,auxiliary,collapsed={},{},{}
     local native,rows=0,0
     if not unsafe() then lastWatchCount=safe(Q and Q.GetNumQuestWatches) end
@@ -339,6 +340,9 @@ function Zones.GetDiagnosticState()
     local parent=frame and not unsafe() and frame.parentContainer
     local dirty=parent and parent.dirty
     return {engine=Engine.GetReason(),nativeFallback=active and active.tqhPlanReason,
+        professionEngine=Engine.GetProfessionReason and Engine.GetProfessionReason(),
+        professionViewport=profession and profession.tqhViewport,
+        professionContentHeight=profession and profession.tqhFull,
         native=native,watches=total,rows=rows,index=active and safe(active.tqhScroll.GetVerticalScroll,active.tqhScroll),
         last=nil,key=nil,query=searchQuery,collapsed=collapsed,geometry=geometry,auxiliary=auxiliary,
         viewport=active and active.tqhViewport,contentHeight=active and active.tqhFull,

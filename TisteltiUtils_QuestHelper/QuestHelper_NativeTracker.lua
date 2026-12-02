@@ -5,8 +5,9 @@ local _,ns=...
 local Engine={}
 ns.NativeTracker=Engine
 local active,original,container,created,pending
-local originalEvents={}
-local reason="not-initialized"
+local activeProfession,originalProfession,createdProfession
+local originalEvents,professionEvents={},{}
+local reason,professionReason="not-initialized","not-initialized"
 local dirtyHooks=setmetatable({}, {__mode="k"})
 local function readable(v)
     return (not issecretvalue or not issecretvalue(v)) and v~=nil
@@ -38,6 +39,9 @@ end
 function Engine.GetActive() return active end
 function Engine.GetReason() return reason end
 function ns.ActiveTracker() return active or _G.QuestObjectiveTracker end
+function Engine.GetActiveProfession() return activeProfession end
+function Engine.GetProfessionReason() return professionReason end
+function ns.ActiveProfessionTracker() return activeProfession or _G.ProfessionsRecipeTracker end
 -- Leave a coherent generation visible if the client locks a dependency.
 -- Item existence alone never rejects presentation.
 local function canPresent(frame)
@@ -78,6 +82,9 @@ local function canPresent(frame)
     return true
 end
 function Engine.CanPresent() return canPresent(active) end
+function Engine.CanPresentModule(frame)
+    return frame~=nil and (frame==active or frame==activeProfession) and canPresent(frame)
+end
 local function ownScroll(frame)
     local scroll=CreateFrame("ScrollFrame",nil,frame)
     scroll:SetPoint("TOPLEFT",frame.Header,"BOTTOMLEFT",0,0)
@@ -96,7 +103,7 @@ local function ownScroll(frame)
             surface:SetMouseClickEnabled(false)
         end
         surface:EnableMouseWheel(true)
-        surface:HookScript("OnMouseWheel",function(_,delta) Engine.Scroll(delta) end)
+        surface:HookScript("OnMouseWheel",function(_,delta) Engine.Scroll(delta,frame) end)
     end
     scroll:Hide()
     frame.tqhScroll=scroll
@@ -115,12 +122,13 @@ local function reserve(frame,available)
     local modules=parent.modules
     if not readable(modules) or type(modules)~="table" then return math.max(0,result) end
     local after=false
+    local profession=ns.ActiveProfessionTracker()
     for _,other in ipairs(modules) do
         if other==frame then after=true
         elseif readable(other) then
             local h=read(other.GetContentsHeight,other)
             local has=read(other.HasContents,other)==true or (num(h) and h>0)
-            if other==_G.ProfessionsRecipeTracker and not restricted() then
+            if other==profession and not restricted() then
                 local fn=C_TradeSkillUI and C_TradeSkillUI.GetRecipesTracked
                 if type(fn)=="function" then
                     local a,b=read(fn,false),read(fn,true)
@@ -129,14 +137,23 @@ local function reserve(frame,available)
                     end
                 end
             end
-            if other==_G.ProfessionsRecipeTracker and frame.tqhRecipePresence then has=true end
+            if other==profession and frame.tqhRecipePresence then has=true end
             if has then
                 result=result-spacing
                 if after and readable(other.hasDisplayPriority) and other.hasDisplayPriority==false then
                     local header=other.headerHeight
                     local collapsed=read(other.IsCollapsed,other)==true
                     local required=collapsed and header or h
+                    -- A collapsed current module only needs its header. Do
+                    -- not starve it using the peer's old full viewport height.
+                    if read(frame.IsCollapsed,frame)==true then required=header end
                     if not num(required) or required<=0 then required=header end
+                    -- If both scroll modules temporarily remain expanded
+                    -- (e.g. deferred accordion), reserve a bounded peer share.
+                    if other==profession and other==activeProfession and not collapsed
+                        and read(frame.IsCollapsed,frame)==false and num(header) then
+                        required=math.max(header,math.min(required,math.max(0,result-header)/2))
+                    end
                     if num(required) then result=result-math.max(0,required) end
                 end
             end
@@ -203,7 +220,7 @@ local function applyViewport(frame)
     end
     local shown=viewport>0
     if read(scroll.IsShown,scroll)~=shown then scroll:SetShown(shown) end
-    if ns.Perf then ns.Perf.Trace("native.viewport",full,viewport,budget) end
+    if ns.Perf then ns.Perf.Trace(frame.tqhIsQuest and "native.viewport" or "native.profession.viewport",full,viewport,budget) end
 end
 local function createHeading(frame,zone,collapsed)
     local key="tqh-zone:"..zone
@@ -248,7 +265,8 @@ local function emptySearch(frame)
     row.height=math.max(18,row.height or 0)
     frame:LayoutBlock(row)
 end
-local function installMethods(frame,native)
+local function installMethods(frame,native,isQuest)
+    frame.tqhIsQuest=isQuest
     frame.Update=function(self,available,dirtyUpdate)
         if restricted() and not canPresent(self) then
             pending=true
@@ -274,11 +292,12 @@ local function installMethods(frame,native)
         -- EndLayout is part of the one native pass, not an external post-hook.
         applyViewport(self)
         native.EndLayout(self)
-        if ns.RecentQuests and ns.RecentQuests.RepaintRendered then
+        if isQuest and ns.RecentQuests and ns.RecentQuests.RepaintRendered then
             ns.RecentQuests.RepaintRendered()
         end
-        count("native.layout.complete")
+        count(isQuest and "native.layout.complete" or "native.profession.layout.complete")
     end
+    if isQuest then
     frame.EnumQuestWatchData=function(self,callback)
         local infos=native.BuildQuestWatchInfos(self)
         local plan,why=ns.TrackerZones.BuildPlan(infos)
@@ -297,6 +316,7 @@ local function installMethods(frame,native)
             return callback(self,quest)
         end)
     end
+    end
     -- Do not install input scripts, anchors or click flags on shared native
     -- pooled rows. Wheel handling is confined to our scroll/header/content.
     -- Release owned decoration before the shared native pool can reassign it.
@@ -307,41 +327,46 @@ local function installMethods(frame,native)
         return native.FreeBlock(self,block)
     end
     frame.SetCollapsed=function(self,value)
-        if restricted() and not canPresent(self) then pending=true;return end
+        if restricted() and not canPresent(self) then
+            if type(value)=="boolean" and readable(value) then self.tqhPendingCollapsed=value end
+            pending=true;return
+        end
+        self.tqhPendingCollapsed=nil
         native.SetCollapsed(self,value)
         if value and read(self.tqhScroll.IsProtected,self.tqhScroll)==false then self.tqhScroll:Hide() end
     end
 end
-local function compatible(o,c,m)
-    if not o or not c or not m or not QuestObjectiveTrackerMixin or type(Mixin)~="function" then return false end
+local function compatible(o,c,m,native,isQuest)
+    if not o or not c or not m or not native or type(Mixin)~="function" then return false end
     if read(o.IsProtected,o)~=false or read(c.IsProtected,c)~=false then return false end
-    for _,k in ipairs({"Update","LayoutContents","EndLayout","BuildQuestWatchInfos","LayoutBlock","SetCollapsed","OnBlockHeaderClick"}) do
-        if type(QuestObjectiveTrackerMixin[k])~="function" then return false end
+    for _,k in ipairs({"Update","LayoutContents","EndLayout","LayoutBlock","SetCollapsed","OnBlockHeaderClick","FreeBlock"}) do
+        if type(native[k])~="function" then return false end
     end
+    if isQuest and type(native.BuildQuestWatchInfos)~="function" then return false end
     for _,k in ipairs({"SetModuleContainer","GetContainerForModule"}) do if type(m[k])~="function" then return false end end
     for _,k in ipairs({"HasModule","RemoveModule","AddModule"}) do if type(c[k])~="function" then return false end end
     return c:HasModule(o)==true
 end
-local function create(o,c)
+local function create(o,c,native,isQuest)
     local frame=CreateFrame("Frame",nil,c,"ObjectiveTrackerModuleTemplate")
     -- Clone only native mixin definitions, never mutable live frame state.
-    Mixin(frame,QuestObjectiveTrackerMixin)
+    Mixin(frame,native)
     frame.usedBlocks={}
     frame.uiOrder=o.uiOrder
     for _,k in ipairs({"leftMargin","headerHeight","blockOffsetX","fromHeaderOffsetY","fromBlockOffsetY","lineSpacing","bottomSpacing","rightEdgeFrameSpacing","hasDisplayPriority","mustFit"}) do
         if readable(o[k]) then frame[k]=o[k] end
     end
     frame:SetWidth(o:GetWidth())
-    frame:SetHeader(o.headerText or TRACKER_HEADER_QUESTS)
+    frame:SetHeader(o.headerText or native.headerText or (isQuest and TRACKER_HEADER_QUESTS or PROFESSIONS_TRACKER_HEADER_PROFESSION))
     -- Preserve the native click method; use the client's secure delegate when
     -- available (do not claim a normal pcall grants protected privileges).
     if type(CreateSecureDelegate)=="function" then
-        local delegate=read(CreateSecureDelegate,QuestObjectiveTrackerMixin.OnBlockHeaderClick)
+        local delegate=read(CreateSecureDelegate,native.OnBlockHeaderClick)
         if type(delegate)=="function" then frame.OnBlockHeaderClick=delegate end
     end
     frame:Hide()
     ownScroll(frame)
-    installMethods(frame,QuestObjectiveTrackerMixin)
+    installMethods(frame,native,isQuest)
     return frame
 end
 local function restoreEvents(frame,events)
@@ -359,32 +384,12 @@ local function suspendEvents(frame)
     for _,event in ipairs(saved) do frame:UnregisterEvent(event) end
     return saved
 end
-function Engine.Attach()
-    if active then return true end
-    if restricted() or gamepad() then reason="restricted-or-gamepad";pending=true;return false end
-    if GetBuildInfo then
-        local version,_,_,interface=GetBuildInfo()
-        if version~="1.60.1" or interface~=16001 then reason="not-forever-1.60.1";return false end
-    end
-    local o=_G.QuestObjectiveTracker
+-- Same transactional attachment for both modules; the native global frames
+-- and all native item/recipe callbacks remain intact.
+local function attachModule(o,frame,c)
     local m=ObjectiveTrackerManager
-    local c=o and m and read(m.GetContainerForModule,m,o)
-    if not compatible(o,c,m) then reason="native-contract-unavailable";return false end
-    if C_AddOns and type(C_AddOns.IsAddOnLoaded)=="function" then
-        for _,name in ipairs({"QuestSectionsForever","QuestSections","QuestSectionsPlus","QuestTrackerEnhanced","shupaz_ForeverQuestLog","ForeverQuestPins","MagicQuestTracker","KalielsTracker"}) do
-            if read(C_AddOns.IsAddOnLoaded,name)==true then reason="conflicting-tracker:"..name;return false end
-        end
-    end
-    local ok,frame=pcall(function()
-        if not created then created=create(o,c) end
-        return created
-    end)
-    if not ok or not frame then reason="module-creation-failed";return false end
-    original,container=o,c
-    originalEvents=registeredEvents(o)
-    local attached,err=pcall(function()
-        -- All structural writes are out of combat. Use the original manager
-        -- and the same container, including the native profession module.
+    local saved=registeredEvents(o)
+    local ok,err=pcall(function()
         m:SetModuleContainer(frame,c)
         assert(c:HasModule(frame),"manager declined module")
         if frame.init then restoreEvents(frame,frame.events or {}) end
@@ -394,39 +399,17 @@ function Engine.Attach()
         suspendEvents(o)
         o:Hide()
     end)
-    if not attached then
-        -- Restore membership and registered events before exposing controls.
+    if not ok then
         pcall(c.RemoveModule,c,frame)
         pcall(function() suspendEvents(frame);frame:Hide() end)
         pcall(m.SetModuleContainer,m,o,c)
-        pcall(restoreEvents,o,originalEvents)
-        reason="module-attach-failed:"..tostring(err)
+        pcall(restoreEvents,o,saved)
         if c:HasModule(o) then o:MarkDirty() end
-        return false
+        return nil,tostring(err)
     end
-    active=frame
-    pending=nil
-    reason="native-derived"
-    if not dirtyHooks[o] and type(hooksecurefunc)=="function" then
-        -- Forever's item cooldown/charge refresh calls the original global
-        -- tracker by name. Forward only its dirty notification, not its layout.
-        hooksecurefunc(o,"MarkDirty",function()
-            if active and active.parentContainer==container then active.isDirty=true end
-        end)
-        hooksecurefunc(o,"SetCollapsed",function(_,value)
-            if active and not restricted() and readable(value) and type(value)=="boolean"
-                and active:IsCollapsed()~=value then active:SetCollapsed(value) end
-        end)
-        dirtyHooks[o]=true
-    end
-    frame:MarkDirty()
-    return true
+    return saved
 end
-function Engine.Detach()
-    if not active then return true end
-    if restricted() then pending=true;return false end
-    local frame,o,c=active,original,container
-    -- Do not leave both modules live. Membership rollback uses native API.
+local function detachModule(o,frame,c,saved)
     local collapsed=frame:IsCollapsed()
     local ok=pcall(function()
         c:RemoveModule(frame)
@@ -434,7 +417,7 @@ function Engine.Detach()
         frame:Hide()
         ObjectiveTrackerManager:SetModuleContainer(o,c)
         assert(c:HasModule(o),"native restoration rejected")
-        restoreEvents(o,originalEvents)
+        restoreEvents(o,saved)
     end)
     if not ok then
         pcall(c.RemoveModule,c,o)
@@ -442,12 +425,101 @@ function Engine.Detach()
         pcall(function() o:Hide() end)
         pcall(ObjectiveTrackerManager.SetModuleContainer,ObjectiveTrackerManager,frame,c)
         pcall(restoreEvents,frame,frame.events or {})
-        reason="module-detach-failed"
         return false
     end
+    return true,collapsed==true
+end
+local function forwardNativeEvents(o)
+    if dirtyHooks[o] or type(hooksecurefunc)~="function" then return end
+    local function replacement()
+        if o==original then return active end
+        if o==originalProfession then return activeProfession end
+    end
+    hooksecurefunc(o,"MarkDirty",function()
+        local f=replacement()
+        if f and f.parentContainer==container then f.isDirty=true end
+    end)
+    hooksecurefunc(o,"SetCollapsed",function(_,value)
+        local f=replacement()
+        if f and not restricted() and readable(value) and type(value)=="boolean"
+            and f:IsCollapsed()~=value then f:SetCollapsed(value) end
+    end)
+    dirtyHooks[o]=true
+end
+local function attachProfession()
+    if activeProfession then return true end
+    if not active or restricted() then return false end
+    local o=_G.ProfessionsRecipeTracker
+    if not o then professionReason="native-profession-not-present";return false end
+    local m=ObjectiveTrackerManager
+    local c=read(m.GetContainerForModule,m,o)
+    local native=ProfessionsRecipeTrackerMixin
+    if c~=container or not compatible(o,c,m,native,false) then
+        professionReason="native-profession-contract-unavailable";return false
+    end
+    local ok,frame=pcall(function()
+        if not createdProfession then createdProfession=create(o,c,native,false) end
+        return createdProfession
+    end)
+    if not ok or not frame then professionReason="profession-module-creation-failed";return false end
+    local saved,err=attachModule(o,frame,c)
+    if not saved then professionReason="profession-attach-failed:"..tostring(err);return false end
+    originalProfession,activeProfession,professionEvents=o,frame,saved
+    professionReason="native-derived"
+    forwardNativeEvents(o)
+    frame:MarkDirty()
+    return true
+end
+function Engine.Attach()
+    if restricted() or gamepad() then reason="restricted-or-gamepad";pending=true;return false end
+    if active then attachProfession();return true end
+    if GetBuildInfo then
+        local version,_,_,interface=GetBuildInfo()
+        if version~="1.60.1" or interface~=16001 then reason="not-forever-1.60.1";return false end
+    end
+    local o=_G.QuestObjectiveTracker
+    local m=ObjectiveTrackerManager
+    local c=o and m and read(m.GetContainerForModule,m,o)
+    if not compatible(o,c,m,QuestObjectiveTrackerMixin,true) then reason="native-contract-unavailable";return false end
+    if C_AddOns and type(C_AddOns.IsAddOnLoaded)=="function" then
+        for _,name in ipairs({"QuestSectionsForever","QuestSections","QuestSectionsPlus","QuestTrackerEnhanced","shupaz_ForeverQuestLog","ForeverQuestPins","MagicQuestTracker","KalielsTracker"}) do
+            if read(C_AddOns.IsAddOnLoaded,name)==true then reason="conflicting-tracker:"..name;return false end
+        end
+    end
+    local ok,frame=pcall(function()
+        if not created then created=create(o,c,QuestObjectiveTrackerMixin,true) end
+        return created
+    end)
+    if not ok or not frame then reason="module-creation-failed";return false end
+    local saved,err=attachModule(o,frame,c)
+    if not saved then reason="module-attach-failed:"..tostring(err);return false end
+    original,container,active,originalEvents=o,c,frame,saved
+    reason="native-derived"
+    forwardNativeEvents(o)
+    attachProfession()
+    frame:MarkDirty()
+    return true
+end
+function Engine.Detach()
+    if not active then return true end
+    if restricted() then pending=true;return false end
+    local hadProfession=activeProfession~=nil
+    if hadProfession then
+        local ok,collapsed=detachModule(originalProfession,activeProfession,container,professionEvents)
+        if not ok then professionReason="profession-detach-failed";return false end
+        activeProfession=nil
+        originalProfession:SetCollapsed(collapsed)
+        originalProfession:MarkDirty()
+        professionReason="native-restored"
+    end
+    local ok,collapsed=detachModule(original,active,container,originalEvents)
+    if not ok then
+        if hadProfession then attachProfession() end
+        reason="module-detach-failed";return false
+    end
     active=nil;pending=nil
-    o:SetCollapsed(collapsed==true)
-    o:MarkDirty()
+    original:SetCollapsed(collapsed)
+    original:MarkDirty()
     reason="native-restored"
     return true
 end
@@ -457,9 +529,9 @@ function Engine.Request(resetScroll)
     if not canPresent(active) then pending=true;return end
     active:MarkDirty()
 end
-function Engine.Scroll(delta)
-    local frame=active
-    if not frame or not num(delta) or delta==0 then return end
+function Engine.Scroll(delta,frame)
+    frame=frame or active
+    if not frame or (frame~=active and frame~=activeProfession) or not num(delta) or delta==0 then return end
     local scroll=frame.tqhScroll
     if read(scroll.IsProtected,scroll)~=false then return end
     if not canPresent(frame) then return end
@@ -467,12 +539,19 @@ function Engine.Scroll(delta)
     local full,viewport=frame.tqhFull,frame.tqhViewport
     if not num(offset) or not num(full) or not num(viewport) or viewport<=0 then return end
     local target=math.max(0,math.min(math.max(0,full-viewport),offset-delta*36))
-    if target~=offset then scroll:SetVerticalScroll(target);count("native.scroll") end
+    if target~=offset then scroll:SetVerticalScroll(target);count(frame.tqhIsQuest and "native.scroll" or "native.profession.scroll") end
 end
 function Engine.Recover(wanted)
     if restricted() then return false end
     if not wanted or gamepad() then return Engine.Detach() end
     local ok=Engine.Attach()
-    if ok and pending then pending=nil;Engine.Request(false) end
+    if ok and pending then
+        pending=nil
+        for _,frame in pairs({quests=active,professions=activeProfession}) do
+            local collapse=frame.tqhPendingCollapsed
+            if type(collapse)=="boolean" then frame:SetCollapsed(collapse) end
+            frame:MarkDirty()
+        end
+    end
     return ok
 end

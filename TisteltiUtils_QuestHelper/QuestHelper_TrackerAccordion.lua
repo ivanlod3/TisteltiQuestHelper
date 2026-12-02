@@ -15,12 +15,20 @@ local function safe(fn,...)
     if ok and readable(v) then return v end
 end
 local function unsafe()
-    if safe(InCombatLockdown)~=false then return true end
     local check=C_Secrets and C_Secrets.ShouldAurasBeSecret
-    return check~=nil and safe(check)~=false
+    local restricted=safe(InCombatLockdown)~=false or (check~=nil and safe(check)~=false)
+    if not restricted then return false end
+    local engine=ns.NativeTracker
+    -- Only reconcile in combat if BOTH module instances are owned by the
+    -- adapter and the engine preflight confirms each is writable.
+    if not engine or not engine.CanPresentModule then return true end
+    local q=ns.ActiveTracker and ns.ActiveTracker()
+    local p=ns.ActiveProfessionTracker and ns.ActiveProfessionTracker()
+    return safe(engine.CanPresentModule,q)~=true or safe(engine.CanPresentModule,p)~=true
 end
 local function pair()
-    local q,p=(ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker),_G.ProfessionsRecipeTracker
+    local q,p=(ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker),
+        (ns.ActiveProfessionTracker and ns.ActiveProfessionTracker() or _G.ProfessionsRecipeTracker)
     if not q or not p or not q.parentContainer or q.parentContainer~=p.parentContainer then return end
     return q,p
 end

@@ -48,7 +48,7 @@ function Perf.BuildReport()
     if ns.TrackerZones and ns.TrackerZones.GetDiagnosticState then
         local ok,state=pcall(ns.TrackerZones.GetDiagnosticState)
         if ok and type(state)=="table" then
-            for _,key in ipairs({"engine","nativeFallback","native","watches","index","last","rows","viewport","contentHeight","questDirty","containerDirty"}) do append("tracker."..key,state[key]) end
+            for _,key in ipairs({"engine","nativeFallback","professionEngine","professionViewport","professionContentHeight","native","watches","index","last","rows","viewport","contentHeight","questDirty","containerDirty"}) do append("tracker."..key,state[key]) end
         end
     end
     out[#out+1]="\nCOUNTERS (count | rate/sec; merged origins are not mutually exclusive)"

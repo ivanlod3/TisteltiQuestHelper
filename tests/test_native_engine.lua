@@ -288,44 +288,64 @@ for _,mode in ipairs({'native','level_asc','level_desc','name','zone','zone_leve
  search:SetText('Mision 12');drain();assert(layout().native==1 and active.tqhScroll:GetVerticalScroll()==0)
  search:SetText('');drain()
 end
--- Integrated profession module using the same actual native module/container
--- mixins; recipe data itself is mocked. Preserve both native headers.
-local prof=CreateFrame('Frame',nil,container,'ObjectiveTrackerModuleTemplate')
-Mixin(prof,ObjectiveTrackerModuleMixin)
-prof.uiOrder=3;prof.usedBlocks={};prof.headerText='Profesiones'
-prof.blockTemplate='ObjectiveTrackerBlockTemplate';prof.recipeCount=3
-function prof:LayoutContents()
- for i=1,self.recipeCount do
+-- Integrated native-derived profession scroll, same original container.
+-- Native module methods are real; recipe content and hardware clicks are mocks.
+local recipeCount=25
+local recipeClicks=0
+local nativeProf=CreateFromMixins(ObjectiveTrackerModuleMixin,{
+ headerText='Profesiones',blockTemplate='ObjectiveTrackerAnimBlockTemplate',events={'TRACKED_RECIPE_UPDATE'},
+})
+function nativeProf:LayoutContents()
+ for i=1,recipeCount do
   local block=self:GetBlock(i);block:SetHeader('Receta '..i);block.height=50
   if not self:LayoutBlock(block) then return end
  end
 end
+function nativeProf:OnBlockHeaderClick()recipeClicks=recipeClicks+1 end
+ProfessionsRecipeTrackerMixin=nativeProf
+local prof=CreateFrame('Frame',nil,container,'ObjectiveTrackerModuleTemplate')
+Mixin(prof,nativeProf);prof.uiOrder=3;prof.usedBlocks={}
 _G.ProfessionsRecipeTracker=prof
 C_TradeSkillUI={GetRecipesTracked=function(recraft)
- local a={};if not recraft then for i=1,prof.recipeCount do a[i]=i end end;return a
+ local a={};if not recraft then for i=1,recipeCount do a[i]=i end end;return a
 end}
 ObjectiveTrackerManager:SetModuleContainer(prof,container)
+E.Recover(true)
+local p=assert(E.GetActiveProfession(),E.GetProfessionReason())
+assert(p~=prof and _G.ProfessionsRecipeTracker==prof and container:HasModule(p) and not container:HasModule(prof))
 assert(loadfile(root..'/QuestHelper_TrackerAccordion.lua'))('addon',ns)
 ns.TrackerAccordion.Initialize(true)
 drain()
-assert(prof:IsCollapsed() and not active:IsCollapsed(),'initial accordion did not prioritize quests')
+assert(p:IsCollapsed() and not active:IsCollapsed(),'initial accordion did not prioritize quests')
 local function checkTogether()
- assert(active:GetContentsHeight()+prof:GetContentsHeight()+container.moduleSpacing
+ assert(active:GetContentsHeight()+p:GetContentsHeight()+container.moduleSpacing
     <=container:GetHeight()-container.topModulePadding,'combined modules exceed native budget')
 end
 checkTogether()
-prof:SetCollapsed(false);drain()
-assert(active:IsCollapsed() and not prof:IsCollapsed())
-assert(prof:GetExistingBlock(3) and prof:GetExistingBlock(3).used,'native profession rows truncated despite available room')
+p:SetCollapsed(false);drain()
+assert(active:IsCollapsed() and not p:IsCollapsed())
+assert(p:GetExistingBlock(25) and p:GetExistingBlock(25).used,'last profession row inaccessible')
+assert(p.OnBlockHeaderClick==nativeProf.OnBlockHeaderClick,'recipe header callback replaced')
+p:OnBlockHeaderClick(p:GetExistingBlock(25),'LeftButton');assert(recipeClicks==1)
+for i=1,100 do E.Scroll(-1,p)end
+assert(p.tqhScroll:GetVerticalScroll()==p.tqhFull-p.tqhViewport)
+assert(p.tqhViewport>0 and p.tqhFull>p.tqhViewport)
 checkTogether()
 active:SetCollapsed(false);drain()
-assert(prof:IsCollapsed() and not active:IsCollapsed())
+assert(p:IsCollapsed() and not active:IsCollapsed())
 checkTogether()
 container:SetHeight(500);drain();checkTogether()
+p:SetCollapsed(false);drain();checkTogether()
+assert(p:GetExistingBlock(25).used and p.tqhViewport>0)
 container:SetHeight(800);drain();checkTogether()
-container:RemoveModule(prof);prof:Hide();_G.ProfessionsRecipeTracker=nil;drain()
+combat=true;active:SetCollapsed(false);drain()
+assert(p:IsCollapsed() and not active:IsCollapsed(),'safe combat accordion failed')
+combat=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
 opts.trackerNativeEngine=false;Z.RefreshSettings('trackerNativeEngine');drain()
-assert(E.GetActive()==nil and container:HasModule(tracker) and not container:HasModule(active))
+assert(E.GetActive()==nil and E.GetActiveProfession()==nil)
+assert(container:HasModule(tracker) and not container:HasModule(active))
+assert(container:HasModule(prof) and not container:HasModule(p))
 assert(tracker:IsEventRegistered('QUEST_LOG_UPDATE') and not active:IsEventRegistered('QUEST_LOG_UPDATE'))
+assert(prof:IsEventRegistered('TRACKED_RECIPE_UPDATE') and not p:IsEventRegistered('TRACKED_RECIPE_UPDATE'))
 assert(watchWrites==0)
 print('OK native Forever reference: native block chain, items, scroll, search, folding, combat deferral and restore')
