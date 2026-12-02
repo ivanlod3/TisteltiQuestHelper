@@ -1,5 +1,8 @@
 name: Publish experimental 0.7.62
 on:
+  push:
+    branches:
+      - experiment/native-layout-engine
   workflow_dispatch:
 permissions:
   contents: write
@@ -36,4 +39,4 @@ jobs:
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.62.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.62 experimental" --prerelease --notes "WoW Forever 1.60.1. Experimental native-derived layout, real scroll and title-only highlight; no merge to main. Lua 5.1/5.4 and package validation passed. In-game validation pending."
+          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.62.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.62 experimental" --prerelease --latest=false --notes "WoW Forever 1.60.1. Experimental branch build. Native-derived quest and profession scroll, isolated header template, cached combat highlights, pinned Forever 71139 item/recipe regressions. Lua 5.1/5.4 and package validation passed. Live combat/taint/performance verification pending; no merge to main."

@@ -334,7 +334,7 @@ NegateIf=function(value,flag)return flag and -value or value end
 ContinuableContainer={Create=function()
  return {Cancel=noop,AddContinuable=noop,ContinueOnLoad=function(_,callback)callback();return true end}
 end}
-Item={CreateFromItemID=function(_,id)return {GetItemName=function()return 'Material '..id end}end end}
+Item={CreateFromItemID=function(_,id)return {GetItemName=function()return 'Material '..id end}end}
 local reagentSlot={reagents={{itemID=9001}},IsVariableQuantityReagent=function()return false end,
  GetQuantityRequired=function()return 5 end}
 ProfessionsUtil={
