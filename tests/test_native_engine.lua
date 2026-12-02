@@ -58,6 +58,11 @@ local function node(kind,parent)
  function n:RegisterEvent(e)self.registered=self.registered or {};self.registered[e]=true end
  function n:UnregisterEvent(e)if self.registered then self.registered[e]=nil end end
  function n:IsEventRegistered(e)return self.registered and self.registered[e] or false end
+ function n:SetAttribute(k,v)
+  assert(not (combat and self.protected),'protected attribute write')
+  self.attrs=self.attrs or {};self.attrs[k]=v
+ end
+ function n:GetAttribute(k)return self.attrs and self.attrs[k] end
  function n:SetMouseClickEnabled(v)self.click=v end
  function n:IsMouseClickEnabled()return self.click end
  function n:SetScrollChild(c)self.child=c end
@@ -156,13 +161,36 @@ C_QuestLog={GetNumQuestWatches=function()return #ids end,GetQuestIDForQuestWatch
  IsFailed=function()return false end,GetNextWaypointText=function()return nil end,GetTimeAllowed=function()return nil end,
  AddQuestWatch=function()watchWrites=watchWrites+1 end,RemoveQuestWatch=function()watchWrites=watchWrites+1 end}
 local allocations,releases,clicks=0,0,0
-local clickedQuest
+local clickedQuest,tooltipQuest
+local itemCharges={[2]=5,[4]=3}
+C_QuestLog.GetQuestIDForLogIndex=function(index)return questAtIndex[index]end
+GetQuestLogSpecialItemInfo=function(index)
+ local id=questAtIndex[index]
+ if itemQuests[id] then return 'item:'..id,id,itemCharges[id],false end
+end
+GetQuestLogSpecialItemCooldown=function()return 10,5,1 end
+IsQuestLogSpecialItemInRange=function()return 1 end
+UseQuestLogSpecialItem=function(index)clicks=clicks+1;clickedQuest=questAtIndex[index]end
+IsModifiedClick=function()return false end
+SetItemButtonTexture=noop;SetItemButtonCount=noop;SetItemButtonTextureVertexColor=noop
+CooldownFrame_Set=function(self,start,duration,enable)self.start,self.duration,self.enable=start,duration,enable end
+C_Minimap={IsInsideQuestBlob=function()return false end}
+GameTooltip={SetOwner=noop,SetQuestLogSpecialItem=function(_,index)tooltipQuest=questAtIndex[index]end}
+TOOLTIP_UPDATE_TIME=0.2
+-- Execute the actual pinned native item mixin, not an imitation of its
+-- SetUp/OnClick/OnUpdate/UpdateCooldown logic. The hardware APIs are mocks.
+local sharedFile=assert(io.open(reference..'/Blizzard_ObjectiveTrackerShared.lua','r'))
+local shared=sharedFile:read('*a');sharedFile:close()
+local itemStart=assert(shared:find('QuestObjectiveItemButtonMixin = { };',1,true))
+local itemEnd=assert(shared:find('QuestObjectiveFindGroupButtonMixin = { };',itemStart,true))
+assert((loadstring or load)(shared:sub(itemStart,itemEnd-1)))()
 ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
  allocations=allocations+1
  local b=node('native');b.template=template;b.usedLines={}
  if template=='QuestObjectiveItemButtonTemplate' then
-  b:SetScript('OnClick',function(self)clicks=clicks+1;clickedQuest=questAtIndex[self.questLogIndex] end)
-  function b:SetUp(index)self.questLogIndex=index;self.questID=questAtIndex[index] end
+  Mixin(b,QuestObjectiveItemButtonMixin)
+  b.Cooldown=node('cooldown',b);b.HotKey=node('font',b);b.Glow=node('texture',b);b.GlowAnim={}
+  b:SetScript('OnClick',b.OnClick)
   return b,true
  end
  b.HeaderText=node('title',b);b.poiButton=node('poi',b);b.HeaderButton=node('button',b)
@@ -176,7 +204,7 @@ ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
  function b:GetExistingLine(k)return self.usedLines[k]end
  function b:AddObjective(k,t)
   self.height=self.height+28
-  local line=self.usedLines[k] or {state=1,Text=node('text',self),SetState=function(l,v)l.state=v end}
+  local line=self.usedLines[k] or {state=1,Text=node('text',self),Icon=node('texture',self),SetState=function(l,v)l.state=v end}
   line.Text:SetText(t);self.usedLines[k]=line;return line
  end
  function b:ForEachUsedLine(fn)for k,l in pairs(self.usedLines)do fn(l,k)end end
@@ -239,8 +267,13 @@ for _,id in ipairs(ids)do
  assert(b:GetScript('OnMouseWheel')==nil and b:IsMouseClickEnabled()==nil,'native pooled row input was changed')
 end
 local item=assert(active:GetExistingBlock(2).ItemButton)
-local click=item:GetScript('OnClick');assert(click and item.questID==2)
+local click=item:GetScript('OnClick');assert(click==QuestObjectiveItemButtonMixin.OnClick and item:GetAttribute('questID')==2)
 click(item);assert(clicks==1 and clickedQuest==2)
+item:OnEnter();assert(tooltipQuest==2)
+item:OnEvent('BAG_UPDATE_COOLDOWN');assert(item.Cooldown.duration==5)
+itemCharges[2]=4
+item:OnUpdate(1);drain()
+assert(item.charges==4,'original global dirty notification failed to refresh charges')
 for i=1,100 do E.Scroll(-1)end
 assert(active.tqhScroll:GetVerticalScroll()==state.contentHeight-state.viewport)
 for i=1,100 do E.Scroll(1)end
@@ -258,7 +291,7 @@ combat=false;item.protected=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');
 logIndex[2],logIndex[4]=4,2;questAtIndex[2],questAtIndex[4]=4,2
 combat=true;active:MarkDirty();drain()
 local rebound=assert(active:GetExistingBlock(2).ItemButton)
-assert(rebound.questID==2 and rebound.questLogIndex==4)
+assert(rebound:GetAttribute('questID')==2 and rebound:GetAttribute('questLogIndex')==4)
 rebound:GetScript('OnClick')(rebound);assert(clickedQuest==2,"stale item action after quest index swap")
 combat=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
 -- Recycling when a watched quest disappears and returns.
@@ -289,26 +322,40 @@ for _,mode in ipairs({'native','level_asc','level_desc','name','zone','zone_leve
  search:SetText('');drain()
 end
 -- Integrated native-derived profession scroll, same original container.
--- Native module methods are real; recipe content and hardware clicks are mocks.
+-- Native profession layout and header-click method are real; recipe data and hardware APIs are mocks.
 local recipeCount=25
-local recipeClicks=0
-local nativeProf=CreateFromMixins(ObjectiveTrackerModuleMixin,{
- headerText='Profesiones',blockTemplate='ObjectiveTrackerAnimBlockTemplate',events={'TRACKED_RECIPE_UPDATE'},
-})
-function nativeProf:LayoutContents()
- for i=1,recipeCount do
-  local block=self:GetBlock(i);block:SetHeader('Receta '..i);block.height=50
-  if not self:LayoutBlock(block) then return end
- end
-end
-function nativeProf:OnBlockHeaderClick()recipeClicks=recipeClicks+1 end
-ProfessionsRecipeTrackerMixin=nativeProf
+local openedRecipe
+PROFESSIONS_TRACKER_HEADER_PROFESSION='Profesiones'
+PROFESSIONS_TRACKER_REAGENT_FORMAT='%s %s'
+PROFESSIONS_TRACKER_REAGENT_COUNT_FORMAT='%d/%d'
+PROFESSIONS_TRACKER_REAGENT_RANGE_FORMAT='%d-%d'
+OBJECTIVE_TRACKER_COLOR.Normal={}
+NegateIf=function(value,flag)return flag and -value or value end
+ContinuableContainer={Create=function()
+ return {Cancel=noop,AddContinuable=noop,ContinueOnLoad=function(_,callback)callback();return true end}
+end}
+Item={CreateFromItemID=function(_,id)return {GetItemName=function()return 'Material '..id end}end end}
+local reagentSlot={reagents={{itemID=9001}},IsVariableQuantityReagent=function()return false end,
+ GetQuantityRequired=function()return 5 end}
+ProfessionsUtil={
+ CreateRecipeReagentsForAllBasicReagents=function()return {{itemID=9001}}end,
+ GetRecipeSchematic=function(id)return {name='Receta '..id,reagentSlotSchematics={reagentSlot}}end,
+ IsReagentSlotRequired=function()return true end,
+ IsReagentSlotModifyingRequired=function()return false end,
+ IsReagentSlotBasicRequired=function()return true end,
+ AccumulateReagentsInPossession=function()return 2 end,
+}
+ProfessionsFrame={}
+C_TradeSkillUI={
+ GetRecipesTracked=function(recraft)local a={};if not recraft then for i=1,recipeCount do a[i]=i end end;return a end,
+ IsRecipeProfessionLearned=function()return true end,
+ OpenRecipe=function(id)openedRecipe=id end,
+}
+assert(loadfile(reference..'/Blizzard_ProfessionsRecipeTracker.lua'))()
+local nativeProf=ProfessionsRecipeTrackerMixin
 local prof=CreateFrame('Frame',nil,container,'ObjectiveTrackerModuleTemplate')
 Mixin(prof,nativeProf);prof.uiOrder=3;prof.usedBlocks={}
 _G.ProfessionsRecipeTracker=prof
-C_TradeSkillUI={GetRecipesTracked=function(recraft)
- local a={};if not recraft then for i=1,recipeCount do a[i]=i end end;return a
-end}
 ObjectiveTrackerManager:SetModuleContainer(prof,container)
 E.Recover(true)
 local p=assert(E.GetActiveProfession(),E.GetProfessionReason())
@@ -326,7 +373,8 @@ p:SetCollapsed(false);drain()
 assert(active:IsCollapsed() and not p:IsCollapsed())
 assert(p:GetExistingBlock(25) and p:GetExistingBlock(25).used,'last profession row inaccessible')
 assert(p.OnBlockHeaderClick==nativeProf.OnBlockHeaderClick,'recipe header callback replaced')
-p:OnBlockHeaderClick(p:GetExistingBlock(25),'LeftButton');assert(recipeClicks==1)
+p:OnBlockHeaderClick(p:GetExistingBlock(25),'LeftButton');assert(openedRecipe==25)
+assert(p:GetExistingBlock(25).usedLines[1].Text:GetText():find('2/5',1,true),'native reagent row not rendered')
 for i=1,100 do E.Scroll(-1,p)end
 assert(p.tqhScroll:GetVerticalScroll()==p.tqhFull-p.tqhViewport)
 assert(p.tqhViewport>0 and p.tqhFull>p.tqhViewport)

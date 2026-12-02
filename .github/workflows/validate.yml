@@ -20,7 +20,7 @@ jobs:
           mkdir -p /tmp/forever-reference
           BASE=https://raw.githubusercontent.com/Gethe/wow-ui-source/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns
           curl --fail --retry 3 -sSL "$BASE/Blizzard_SharedXML/MixinUtil.lua" -o /tmp/forever-reference/MixinUtil.lua
-          for file in Blizzard_ObjectiveTrackerModule Blizzard_QuestObjectiveTracker Blizzard_ObjectiveTrackerContainer; do
+          for file in Blizzard_ObjectiveTrackerModule Blizzard_QuestObjectiveTracker Blizzard_ObjectiveTrackerContainer Blizzard_ObjectiveTrackerShared Blizzard_ProfessionsRecipeTracker; do
             curl --fail --retry 3 -sSL "$BASE/Blizzard_ObjectiveTracker/$file.lua" -o "/tmp/forever-reference/$file.lua"
           done
       - name: Regression tests

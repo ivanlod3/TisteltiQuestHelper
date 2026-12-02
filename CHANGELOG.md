@@ -2,6 +2,10 @@
 
 ## 0.7.62 — 2026-12-02
 
+- Isolated synthetic header templates from Forever's shared pools; no mouse/input changes to pooled native quest rows.
+- Native-derived recipe scroll and accordion support; all recipes reachable in overflow. Cached title highlights retained in readable combat layouts. Event-driven metadata caches and consistent sort with a combat search.
+- Extended pinned native regression suite: original item callbacks, cooldown/charges, log-index changes, recipe layout, reagent rows, 25-recipe overflow, search, folding and safe restoration.
+
 - Experimental native-derived quest module for Forever 1.60.1: original quest, item, POI, header and animation templates, native container, zone rows in enumeration and real ScrollFrame.
 - Existing sort modes, folding, search, ready filter and title highlights integrated. Native professions stay in the original container; the engine setting restores the stock tracker out of combat.
 - No item-specific blanket fallback. Actual protected or unreadable dependencies defer a generation rather than mixing positions. Native hardware action and taint validation remain pending in the game.
