@@ -20,7 +20,7 @@ local function unsafe()
     return check~=nil and safe(check)~=false
 end
 local function pair()
-    local q,p=_G.QuestObjectiveTracker,_G.ProfessionsRecipeTracker
+    local q,p=(ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker),_G.ProfessionsRecipeTracker
     if not q or not p or not q.parentContainer or q.parentContainer~=p.parentContainer then return end
     return q,p
 end

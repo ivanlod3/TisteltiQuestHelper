@@ -55,6 +55,19 @@ local function node(kind,parent)
  function n:GetStringHeight()return 12 end
  function n:SetScript(k,f)self.scripts[k]=f end
  function n:GetScript(k)return self.scripts[k]end
+ function n:RegisterEvent(e)self.registered=self.registered or {};self.registered[e]=true end
+ function n:UnregisterEvent(e)if self.registered then self.registered[e]=nil end end
+ function n:IsEventRegistered(e)return self.registered and self.registered[e] or false end
+ function n:SetMouseClickEnabled(v)self.click=v end
+ function n:IsMouseClickEnabled()return self.click end
+ function n:SetScrollChild(c)self.child=c end
+ function n:UpdateScrollChildRect()self.rects=(self.rects or 0)+1 end
+ function n:GetVerticalScroll()return self.scroll or 0 end
+ function n:SetVerticalScroll(v)self.scroll=v end
+ function n:HasFocus()return self.focused or false end
+ function n:IsMouseOver()return false end
+ function n:SetFocus()self.focused=true end
+ function n:ClearFocus()self.focused=false;if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self)end end
  function n:HookScript(k,f)local old=self.scripts[k];self.scripts[k]=function(...)if old then old(...)end;f(...)end end
  function n:EnableMouseWheel(v)self.wheel=v end
  function n:IsMouseWheelEnabled()return self.wheel end
@@ -64,10 +77,21 @@ local function node(kind,parent)
  function n:SetShown(v)self.shown=v end
  function n:CreateFontString()return node('font',self)end
  function n:CreateTexture()return node('texture',self)end
- for _,k in ipairs({'RegisterEvent','RegisterForClicks','SetFont','SetFontObject','SetJustifyH','SetWordWrap','SetNonSpaceWrap','SetMaxLines','SetHitRectInsets','SetTextColor','SetColorTexture','SetVertexColor','SetAtlas','SetTexture','SetAllPoints','SetMaxLetters','SetAutoFocus','ClearFocus','SetFocus'})do n[k]=function()end end
+ for _,k in ipairs({'RegisterForClicks','SetFont','SetFontObject','SetJustifyH','SetWordWrap','SetNonSpaceWrap','SetMaxLines','SetHitRectInsets','SetTextColor','SetColorTexture','SetVertexColor','SetAtlas','SetTexture','SetAllPoints','SetMaxLetters','SetAutoFocus'})do n[k]=function()end end
  frames[#frames+1]=n;return n
 end
-CreateFrame=function(kind,_,parent)return node(kind,parent)end
+CreateFrame=function(kind,_,parent,template)
+ local f=node(kind,parent)
+ if template=='ObjectiveTrackerModuleTemplate' then
+  f.Header=node('header',f);f.Header.height=26;f.Header.Text=node('font',f.Header);f.Header.MinimizeButton=node('button',f.Header)
+  f.Header.PlayAddAnimation=function()end;f.Header.SetCollapsed=function()end
+  f.ContentsFrame=node('contents',f)
+ elseif template=='SearchBoxNineSliceTemplate' then
+  f.clearButton=node('clear',f)
+  f.clearButton:SetScript('OnClick',function()f:SetText('');f:ClearFocus()end)
+ end
+ return f
+end
 UIParent=node("ui");UIParent.left=0;UIParent.top=1000
 InCombatLockdown=function()return combat end
 local queue={}
@@ -80,6 +104,10 @@ hooksecurefunc=function(o,k,f)local old=o[k];o[k]=function(...)old(...);f(...)en
 GameFontNormal={};NORMAL_FONT_COLOR={GetRGB=function()return 1,.82,0 end}
 local function noop()end
 CreateFromMixins=function(...)local o={};for i=1,select('#',...)do for k,v in pairs(select(i,...) or {})do o[k]=v end end;return o end
+Mixin=function(target,source)for k,v in pairs(source)do target[k]=v end;return target end
+GetBuildInfo=function()return '1.60.1','71139','',16001 end
+tContains=function(a,v)for _,x in ipairs(a)do if x==v then return true end end return false end
+tDeleteItem=function(a,v)for i,x in ipairs(a)do if x==v then table.remove(a,i);return end end end
 EnumUtil={MakeEnum=function(...)local t={};for i=1,select('#',...)do t[select(i,...)]=i end;return t end}
 Enum={QuestClassification={Campaign=9}}
 ObjectiveTrackerSlidingMixin={ClearFanfares=noop}
@@ -99,7 +127,7 @@ GetQuestLogCompletionText=function()return nil end
 QuestMapFrame_GetFocusedQuestID=function()return 0 end
 IsQuestSequenced=function()return false end
 SetQuestTitleLevelAndDifficultyColor=function(id,title)return '['..id..'] '..title end
-QuestUtil={CanCreateQuestGroup=function()return false end,QuestShowsItemByIndex=function()return false end}
+QuestUtil={CanCreateQuestGroup=function()return false end,QuestShowsItemByIndex=function(i)return i==2 or i==4 end}
 C_SuperTrack={GetSuperTrackedQuestID=function()return 0 end}
 EditModeManagerFrame={IsEditModeActive=function()return false end}
 ManageFramePositions=noop
@@ -125,13 +153,22 @@ C_QuestLog={GetNumQuestWatches=function()return #ids end,GetQuestIDForQuestWatch
  GetQuestObjectives=function(id)return {{text='Objetivo '..id}}end,
  IsFailed=function()return false end,GetNextWaypointText=function()return nil end,GetTimeAllowed=function()return nil end,
  AddQuestWatch=function()watchWrites=watchWrites+1 end,RemoveQuestWatch=function()watchWrites=watchWrites+1 end}
-local allocations,releases=0,0
+local allocations,releases,clicks=0,0,0
 ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
  allocations=allocations+1
  local b=node('native');b.template=template;b.usedLines={}
- b.HeaderText=node('title',b);b.poiButton=node('poi',b)
+ if template=='QuestObjectiveItemButtonTemplate' then
+  b:SetScript('OnClick',function()clicks=clicks+1 end)
+  function b:SetUp(id)self.questID=id end
+  return b,true
+ end
+ b.HeaderText=node('title',b);b.poiButton=node('poi',b);b.HeaderButton=node('button',b)
+ function b:AddRightEdgeFrame(settings,id)
+  local item=self.parentModule:GetRightEdgeFrame(settings,id)
+  item:ClearAllPoints();item:SetPoint('TOPRIGHT',self,'TOPRIGHT',0,0);item:SetUp(id);return item
+ end
  function b:Init()end
- function b:Reset()self.used=false;self.height=0 end
+ function b:Reset()self.used=false;self.height=0;self.ItemButton=nil end
  function b:SetHeader(t)self.HeaderText:SetText(t);self.height=24 end
  function b:GetExistingLine(k)return self.usedLines[k]end
  function b:AddObjective(k,t)
@@ -144,7 +181,9 @@ ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
  function b:OnLayout()self.poiButton:SetPoint('TOPRIGHT',self.HeaderText,'TOPLEFT',-7,5)end
  function b:Free()self:Hide()end
  return b,true
-end,ReleaseFrame=function()releases=releases+1 end}
+end,ReleaseFrame=function(_,f)releases=releases+1;f:Hide()end,map={}}
+function ObjectiveTrackerManager:GetContainerForModule(m)return self.map[m]end
+function ObjectiveTrackerManager:SetModuleContainer(m,c)local old=self.map[m];if old then old:RemoveModule(m)end;self.map[m]=c;c:AddModule(m)end
 assert(loadfile(reference..'/Blizzard_ObjectiveTrackerModule.lua'))()
 assert(loadfile(reference..'/Blizzard_QuestObjectiveTracker.lua'))()
 assert(loadfile(reference..'/Blizzard_ObjectiveTrackerContainer.lua'))()
@@ -160,67 +199,61 @@ container.IsInDefaultPosition=function()return false end
 container:SetScript('OnSizeChanged',container.OnSizeChanged)
 local tracker=node('tracker',container);mix(tracker,QuestObjectiveTrackerMixin)
 tracker.Header=node('header',tracker);tracker.Header.Text=node('font');tracker.Header.MinimizeButton=node('button')
-tracker.Header.PlayAddAnimation=noop
+tracker.Header.PlayAddAnimation=noop;tracker.Header.SetCollapsed=noop;tracker.Header.height=26
 tracker.ContentsFrame=node('contents',tracker);tracker.ContentsFrame.width=260
 tracker.ContentsFrame:SetPoint('TOPLEFT',tracker,'TOPLEFT',0,-26)
 tracker.parentContainer=container;tracker.usedBlocks={};tracker.uiOrder=2
-container.modules={tracker};_G.QuestObjectiveTracker=tracker
+container.modules={tracker};_G.QuestObjectiveTracker=tracker;ObjectiveTrackerManager.map[tracker]=container
+for _,e in ipairs(tracker.events)do tracker:RegisterEvent(e)end
 container:Update()
-local function nativeCount()local count=0;for _,id in ipairs(ids)do local b=tracker:GetExistingBlock(id);if b and b.used then count=count+1 end end;return count end
-assert(nativeCount()>0 and nativeCount()<23,'La referencia nativa debe reproducir el corte por altura')
-local originalCount=nativeCount()
-local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos','UpdateSingle','CanFitBlock','GetBlock','MarkDirty'})do originals[k]=tracker[k]end
-local opts={trackerZoneSections=true,trackerScrollBeta=true,trackerSearchButton=true}
-local ns={Config={Get=function(k)return opts[k]end},TrackerSort={IsActive=function()return false end,Order=function(a)table.sort(a,function(x,y)return x.id<y.id end)end}}
-assert(loadfile(root..'/QuestHelper_NativeCapacity.lua'))('addon',ns)
-assert(loadfile(root..'/QuestHelper_TrackerZones.lua'))('addon',ns)
-container:MarkDirty() -- primera activacion dentro del callback nativo ya pendiente
-ns.TrackerZones.Initialize();drain()
-assert(nativeCount()==originalCount,"addon changed native construction limit")
-assert(container:GetHeight()==800 and ns.NativeCapacity.GetState().reason=="native-read-only")
-local function checkPosition()
+local function nativeCount(m)local n=0;for _,id in ipairs(ids)do local b=m:GetExistingBlock(id);if b and b.used then n=n+1 end end;return n end
+assert(nativeCount(tracker)>0 and nativeCount(tracker)<23,'native reference truncates')
+local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos','UpdateSingle','CanFitBlock','GetBlock'})do originals[k]=tracker[k]end
+local opts={trackerNativeEngine=true,trackerZoneSections=true,trackerScrollBeta=true,trackerSearchButton=true,trackerSortMode='native'}
+local ns={Config={Get=function(k)return opts[k]==true end,Settings=function()return opts end}}
+for _,file in ipairs({'QuestHelper_TrackerSort.lua','QuestHelper_NativeLayoutPlan.lua','QuestHelper_NativeTracker.lua','QuestHelper_NativeCapacity.lua','QuestHelper_TrackerZones.lua'})do assert(loadfile(root..'/'..file))('addon',ns)end
+local E,Z=ns.NativeTracker,ns.TrackerZones
+Z.Initialize()
+local ev;for _,f in ipairs(frames)do if f.scripts.OnEvent then ev=f end end
+assert(ev);ev.scripts.OnEvent(ev,'PLAYER_ENTERING_WORLD');drain()
+local active=assert(E.GetActive(),E.GetReason())
+assert(_G.QuestObjectiveTracker==tracker and active~=tracker)
+assert(container:HasModule(active) and not container:HasModule(tracker))
+assert(not tracker:IsShown() and not tracker:IsEventRegistered('QUEST_LOG_UPDATE'))
+for k,v in pairs(originals)do assert(tracker[k]==v,'native method replaced: '..k)end
+local function layout()
+ local state=Z.GetDiagnosticState()
  assert(container:GetHeight()==800 and container:GetTop()==900)
- local l,r,t,b=container:GetClampRectInsets()
- assert(l==-3 and r==4 and t==5 and b==-6)
+ local endY=0
+ for _,g in ipairs(state.geometry)do assert(g.y>=endY,'overlap');endY=g.y+g.height end
+ assert(state.viewport<=container.height-38-10-26)
+ return state
 end
-for k,v in pairs(originals)do assert(tracker[k]==v,'metodo nativo sustituido: '..k)end
-local function checkPage()
- checkPosition()
- local s=ns.TrackerZones.GetDiagnosticState()
- assert(#s.auxiliary==0 and s.native==nativeCount())
- for _,g in ipairs(s.geometry)do
-  local b=tracker:GetExistingBlock(g.id)
-  assert(b.used and b.id==g.id and b.parentModule==tracker)
-  assert(b:GetWidth()==240 and b:GetHeight()==52)
-  assert(b:GetLeft()==2535 and b.poiButton.questID==g.id)
-  assert(g.y+g.height<=s.capacity.view)
- end
- return s
-end
-local nativeIDs={}
-for _,id in ipairs(ids)do local b=tracker:GetExistingBlock(id);if b and b.used then nativeIDs[id]=true end end
-local seen={}
-local overlay;for _,f in ipairs(frames)do if f.parent==UIParent and f.scripts.OnMouseWheel then overlay=f end end
-assert(overlay,"missing independent wheel")
-for i=1,40 do for _,g in ipairs(checkPage().geometry)do seen[g.id]=true end;overlay.scripts.OnMouseWheel(overlay,-1)end
-for id in pairs(nativeIDs) do assert(seen[id],"unreachable native row "..id) end
-for id in pairs(seen) do assert(nativeIDs[id],"non-native row "..id) end
--- Check presentation immediately after the original container Update,
--- before any queued callbacks (including the native dirty callback).
-TisteltiQuestHelperCharDB.trackerFoldedZones={}
+local state=layout();assert(state.native==23 and #state.auxiliary==1)
+local item=assert(active:GetExistingBlock(2).ItemButton)
+local click=item:GetScript('OnClick');assert(click and item.questID==2)
+click(item);assert(clicks==1)
+for i=1,100 do E.Scroll(-1)end
+assert(active.tqhScroll:GetVerticalScroll()==state.contentHeight-state.viewport)
+for i=1,100 do E.Scroll(1)end
+assert(active.tqhScroll:GetVerticalScroll()==0)
 local before=allocations
-for i=1,200 do
- container:Update()
- local s=checkPage()
- local visible={}
- for _,g in ipairs(s.geometry)do visible[g.id]=true end
- for _,id in ipairs(ids)do
-  local b=tracker:GetExistingBlock(id)
-  if b and b.used then assert(b:IsShown()==(visible[id]==true),"native row exposed before timers: "..id)end
- end
- drain()
-end
-assert(allocations==before,"native pool grew")
-checkPage()
-assert(watchWrites==0,"addon mutated watches")
-print("OK native-only presentation: available native rows pageable; no expansion, replacement, or watch changes")
+for i=1,30 do container:Update();layout();drain() end
+assert(allocations==before,'native pool grew in stable layout')
+assert(item:GetScript('OnClick')==click)
+combat=true;active:MarkDirty();drain();assert(item:IsShown());click(item);assert(clicks==2)
+item.protected=true;local writes=item.writes;active:MarkDirty();drain()
+assert(item.writes==writes and item:IsShown(),'protected item touched')
+combat=false;item.protected=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
+Z.ToggleZone('Zona');drain();assert(layout().native==0)
+Z.ToggleZone('Zona');drain();assert(layout().native==23)
+local search;for _,f in ipairs(frames)do if f.kind=='EditBox'then search=f end end
+assert(search);search:SetText('Mision 12');drain()
+assert(layout().native==1 and layout().geometry[1].id==12)
+search:SetText('not found');drain();assert(layout().native==0 and #layout().auxiliary==1)
+search:SetText('');drain();assert(layout().native==23)
+opts.trackerNativeEngine=false;Z.RefreshSettings('trackerNativeEngine');drain()
+assert(E.GetActive()==nil and container:HasModule(tracker) and not container:HasModule(active))
+assert(tracker:IsEventRegistered('QUEST_LOG_UPDATE') and not active:IsEventRegistered('QUEST_LOG_UPDATE'))
+assert(watchWrites==0)
+print('OK native Forever reference: native block chain, items, scroll, search, folding, combat deferral and restore')

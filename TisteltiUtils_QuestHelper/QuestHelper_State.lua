@@ -40,7 +40,7 @@ function Perf.BuildReport()
         else append("capacity.error",state) end
     end
     if ns.HeaderSpace and ns.HeaderSpace.GetState then
-        local ok,state=pcall(ns.HeaderSpace.GetState,_G.QuestObjectiveTracker)
+        local ok,state=pcall(ns.HeaderSpace.GetState,(ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker))
         if ok and type(state)=="table" then
             for _,key in ipairs({"requested","applied","limit","nativeExtent","reason"}) do append("headers."..key,state[key]) end
         end
@@ -48,7 +48,7 @@ function Perf.BuildReport()
     if ns.TrackerZones and ns.TrackerZones.GetDiagnosticState then
         local ok,state=pcall(ns.TrackerZones.GetDiagnosticState)
         if ok and type(state)=="table" then
-            for _,key in ipairs({"native","watches","index","last","rows","viewport","contentHeight","questDirty","containerDirty"}) do append("tracker."..key,state[key]) end
+            for _,key in ipairs({"engine","nativeFallback","native","watches","index","last","rows","viewport","contentHeight","questDirty","containerDirty"}) do append("tracker."..key,state[key]) end
         end
     end
     out[#out+1]="\nCOUNTERS (count | rate/sec; merged origins are not mutually exclusive)"

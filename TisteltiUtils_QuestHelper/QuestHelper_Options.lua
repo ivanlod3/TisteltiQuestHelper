@@ -407,10 +407,12 @@ local function registerOptions()
         "y verde cuando está lista para entregar. Sin paneles ni notificaciones.")
     recentDurationDropdown()
     header(layout, "Opciones del seguimiento nativo")
+    checkbox("trackerNativeEngine", "Motor nativo ampliado (experimental)",
+        "Usa plantillas y distribución de Forever con scroll real. Desactiva para recuperar el tracker original fuera de combate.")
     trackerDropdown()
     checkbox("trackerZoneSections", "Agrupar por zonas (clic en título para plegar)",
         "Activado por defecto. Reutiliza las misiones y botones nativos. " ..
-        "Se organiza visualmente después del dibujo nativo, sin reemplazar funciones de Blizzard. " ..
+        "Las zonas forman parte de la misma distribución nativa, sin recolocar misiones después. " ..
         "Orden por nivel ascendente dentro de cada zona con modo Nativo. Clic para plegar.")
     checkbox("trackerSearchButton", "Mostrar botón de búsqueda en el seguimiento",
         "Activado por defecto. Abre el buscador nativo desde la cabecera de Misiones. " ..

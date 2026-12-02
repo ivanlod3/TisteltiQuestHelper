@@ -33,7 +33,8 @@ local defaults = {
     markBaganator = false, -- Baganator's native corner-widget API; optional
     itemTooltips = false, -- optional; post-call only
     trackerSortMode = "native", -- tracker watches only; inactive means zero extra events
-    trackerZoneSections = true, -- native post-layout zones; preserve any existing saved choice
+    trackerNativeEngine = true, -- experimental native-derived module
+    trackerZoneSections = true, -- preserve existing saved choice
     trackerSearchButton = true, -- display native search magnifier by default
     trackerSearchKeepOnBlur = true, -- retain nonempty search when the input loses focus
     trackerScrollBeta = true, -- wheel paging if all watched quests have native blocks
@@ -138,7 +139,7 @@ function ns.RefreshSettings(key)
     -- nameplate/macro settings can request a tracker layout.
     if key=="trackerRecentEnabled" or key=="trackerRecentSeconds" then
         if ns.RecentQuests and ns.RecentQuests.RefreshSettings then ns.RecentQuests.RefreshSettings(key) end
-    elseif key=="trackerSortMode" or key=="trackerZoneSections" or key=="trackerScrollBeta" or key=="trackerSearchButton" then
+    elseif key=="trackerNativeEngine" or key=="trackerSortMode" or key=="trackerZoneSections" or key=="trackerScrollBeta" or key=="trackerSearchButton" then
         if ns.TrackerZones and ns.TrackerZones.RefreshSettings then ns.TrackerZones.RefreshSettings(key) end
     elseif key=="markBags" or key=="markBaganator" or key=="itemTooltips" then
         if ns.QuestItems and ns.QuestItems.RefreshSettings then ns.QuestItems.RefreshSettings(key) end

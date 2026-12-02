@@ -15,8 +15,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Lua
         run: sudo apt-get update && sudo apt-get install -y lua${{ matrix.lua }}
+      - name: Fetch pinned Forever 71139 native UI references
+        run: |
+          mkdir -p /tmp/forever-reference
+          BASE=https://raw.githubusercontent.com/Gethe/wow-ui-source/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns
+          curl --fail --retry 3 -sSL "$BASE/Blizzard_SharedXML/MixinUtil.lua" -o /tmp/forever-reference/MixinUtil.lua
+          for file in Blizzard_ObjectiveTrackerModule Blizzard_QuestObjectiveTracker Blizzard_ObjectiveTrackerContainer; do
+            curl --fail --retry 3 -sSL "$BASE/Blizzard_ObjectiveTracker/$file.lua" -o "/tmp/forever-reference/$file.lua"
+          done
       - name: Regression tests
-        run: python3 scripts/test.py --lua lua${{ matrix.lua }}
+        run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference
       - name: Verify release package
         run: python3 scripts/package.py
       - uses: actions/upload-artifact@v4

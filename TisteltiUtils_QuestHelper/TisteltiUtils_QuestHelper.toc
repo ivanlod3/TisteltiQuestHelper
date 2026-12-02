@@ -5,7 +5,7 @@
 ## Author: ivanlod3 (TisteltiUtils)
 ## X-Website: https://github.com/ivanlod3/TisteltiQuestHelper
 ## X-License: MIT
-## Version: 0.7.61
+## Version: 0.7.62
 ## SavedVariables: TisteltiQuestHelperDB
 ## SavedVariablesPerCharacter: FQTL4_Seen, TisteltiQuestHelperCharDB
 QuestHelper_State.lua
@@ -18,6 +18,8 @@ QuestHelper_TrackerSort.lua
 QuestHelper_NativeCapacity.lua
 QuestHelper_TrackerAccordion.lua
 QuestHelper_HeaderSpace.lua
+QuestHelper_NativeLayoutPlan.lua
+QuestHelper_NativeTracker.lua
 QuestHelper_TrackerZones.lua
 QuestHelper_ProgressShare.lua
 QuestHelper_Recent.lua

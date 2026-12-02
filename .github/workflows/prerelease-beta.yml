@@ -1,13 +1,11 @@
-name: Publish experimental 0.7.61
+name: Publish experimental 0.7.62
 on:
-  push:
-    branches:
-      - experiment/combat-native-actions-0.7.61
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   publish:
+    if: github.ref == 'refs/heads/experiment/native-layout-engine'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,19 +13,27 @@ jobs:
           persist-credentials: false
       - name: Install Lua
         run: sudo apt-get update && sudo apt-get install -y lua5.1 lua5.4
+      - name: Fetch pinned Forever 71139 native UI references
+        run: |
+          mkdir -p /tmp/forever-reference
+          BASE=https://raw.githubusercontent.com/Gethe/wow-ui-source/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns
+          curl --fail --retry 3 -sSL "$BASE/Blizzard_SharedXML/MixinUtil.lua" -o /tmp/forever-reference/MixinUtil.lua
+          for file in Blizzard_ObjectiveTrackerModule Blizzard_QuestObjectiveTracker Blizzard_ObjectiveTrackerContainer; do
+            curl --fail --retry 3 -sSL "$BASE/Blizzard_ObjectiveTracker/$file.lua" -o "/tmp/forever-reference/$file.lua"
+          done
       - name: Validate Lua 5.1
-        run: python3 scripts/test.py --lua lua5.1
+        run: python3 scripts/test.py --lua lua5.1 --native-reference /tmp/forever-reference
       - name: Validate Lua 5.4
-        run: python3 scripts/test.py --lua lua5.4
+        run: python3 scripts/test.py --lua lua5.4 --native-reference /tmp/forever-reference
       - name: Build verified installable addon ZIP
         run: python3 scripts/package.py
       - name: Publish experimental release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=v0.7.61
+          TAG=v0.7.62
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.61.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.61 experimental" --prerelease --notes "WoW Forever 1.60.1. Experimental native-action-first layout and title-only highlight; no merge to main. Lua 5.1/5.4 and package validation passed. In-game validation pending."
+          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.62.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.62 experimental" --prerelease --notes "WoW Forever 1.60.1. Experimental native-derived layout, real scroll and title-only highlight; no merge to main. Lua 5.1/5.4 and package validation passed. In-game validation pending."

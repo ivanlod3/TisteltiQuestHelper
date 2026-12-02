@@ -1,4 +1,4 @@
--- Experimental, deliberately not loaded by the addon yet.
+-- Native logical enumeration planner, loaded before the native-derived adapter.
 -- Plan the native enumeration before the engine acquires/anchors any blocks.
 -- No frames, watches, secure attributes, events or cached layout generations.
 local _,ns=...

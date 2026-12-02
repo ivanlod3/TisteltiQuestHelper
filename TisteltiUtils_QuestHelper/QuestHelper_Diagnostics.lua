@@ -102,14 +102,14 @@ end
 local function snapshot(label)
     local out = {"SNAP\t" .. text(GetTime and GetTime()) .. "\t" .. text(label)}
     if not permitted() then out[#out + 1] = "SKIP\tcombat/secret"; return table.concat(out, "\n") end
-    local tracker, Q = _G.QuestObjectiveTracker, C_QuestLog
+    local tracker, Q = (ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker), C_QuestLog
     local state = ns.TrackerZones and ns.TrackerZones.GetDiagnosticState and ns.TrackerZones.GetDiagnosticState() or {}
     local saved = type(TisteltiQuestHelperCharDB) == "table" and TisteltiQuestHelperCharDB.turnInWatchSwap
     out[#out + 1] = "STATE\tfilter=" .. text(saved and saved.mode) .. "\tswapping=" .. text(ns.TurnInFilter and ns.TurnInFilter.IsSwapping())
         .. "\tindex=" .. text(state.index) .. "\tlast=" .. text(state.last) .. "\trows=" .. text(state.rows)
         .. "\tkey=" .. text(state.key) .. "\tquery=" .. text(state.query)
         .. "\tcachedNative=" .. text(state.native) .. "\tsort=" .. text(ns.TrackerSort and ns.TrackerSort.Mode())
-        .. "\tfolded=" .. table.concat(state.collapsed or {}, ",")
+        .. "\tfolded=" .. table.concat(state.collapsed or {}, ",") .. "\tengine=" .. text(state.engine) .. "\tplan=" .. text(state.nativeFallback)
     out[#out + 1] = "TRACKER\t" .. rect(tracker) .. "\tavailable=" .. text(field(tracker, "availableHeight"))
         .. "\tcontents=" .. text(field(tracker, "contentsHeight")) .. "\tstate=" .. text(field(tracker, "state"))
         .. "\tskipped=" .. text(field(tracker, "hasSkippedBlocks"))
@@ -176,7 +176,7 @@ function D.Capture(label)
     samples[#samples + 1] = result
 end
 local function installHooks()
-    local tracker = _G.QuestObjectiveTracker
+    local tracker = (ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker)
     if not tracker or not hooksecurefunc or hooked[tracker] then return end
     local function captureBlock(self, block)
         if not active or not permitted() or not block then return end
@@ -314,7 +314,7 @@ local function export(raw, compact)
     reportTitle="Diagnóstico QuestHelper"
     local version, build = "?", "?"
     if GetBuildInfo then version, build = GetBuildInfo() end
-    local header = "TQHDIAG/1 addon=0.7.61 client=" .. text(version) .. " build=" .. text(build)
+    local header = "TQHDIAG/1 addon=0.7.62 client=" .. text(version) .. " build=" .. text(build)
         .. " snapshots=" .. #samples .. " dropped=" .. dropped .. " error=" .. text(failure)
         .. "\nrect=left,top,width,height,effectiveScale,shown,visible; anchors=point,relativeFrame,relativePoint,x,y\n"
     local body = header .. (compact and compactSummary() or table.concat(samples,"\n\n"))

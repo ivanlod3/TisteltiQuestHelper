@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.62 — 2026-12-02
+
+- Experimental native-derived quest module for Forever 1.60.1: original quest, item, POI, header and animation templates, native container, zone rows in enumeration and real ScrollFrame.
+- Existing sort modes, folding, search, ready filter and title highlights integrated. Native professions stay in the original container; the engine setting restores the stock tracker out of combat.
+- No item-specific blanket fallback. Actual protected or unreadable dependencies defer a generation rather than mixing positions. Native hardware action and taint validation remain pending in the game.
+
 ## 0.7.61 — 2026-12-02
 
 - Experimental action-first policy: never mutate native quest item buttons. Reject action-bearing or protected layouts before combat; do not write native quest geometry during combat.

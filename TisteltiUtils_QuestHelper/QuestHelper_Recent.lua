@@ -122,7 +122,7 @@ end
 local function updateDecoration(id)
     if isUnsafe() then return end
     if type(id) == "number" then
-        local module = _G.QuestObjectiveTracker
+        local module = (ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker)
         local block = module and safe(module.GetExistingBlock, module, id)
         if block and readable(block.id) and block.id == id
             and readable(block.used) and block.used == true then
@@ -145,7 +145,7 @@ function Recent.RepaintRendered()
     if isUnsafe() then hideAll();return end
     if not active() then for _,rec in pairs(glowByBlock) do hideGlow(rec) end; return end
     if ns.Perf then ns.Perf.Count("recent.repaint") end
-    local module = _G.QuestObjectiveTracker
+    local module = (ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker)
     if not module or type(module.GetExistingBlock) ~= "function" then return end
     local count = safe(Q and Q.GetNumQuestWatches)
     if type(count) ~= "number" or count < 0 or count > 100 then return end
@@ -175,7 +175,7 @@ local function tryNativeHook()
     -- In the complete addon TrackerZones owns the single post-layout hook.
     -- Keep standalone fallback for clients where that hook is unavailable.
     if ns.TrackerZones and ns.TrackerZones.HandlesRecent and ns.TrackerZones.HandlesRecent() then return end
-    local module = _G.QuestObjectiveTracker
+    local module = (ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker)
     if not module or type(hooksecurefunc) ~= "function" then return end
     -- EndLayout is the first reliable point at which the final pooled rows
     -- are known. UpdateSingle alone runs too early on Forever.

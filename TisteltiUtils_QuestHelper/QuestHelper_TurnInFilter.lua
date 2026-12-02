@@ -308,7 +308,8 @@ local function toggle()
 end
 
 local function makeButton()
-    local tracker = _G.QuestObjectiveTracker
+    if not permitted() then return false end
+    local tracker = (ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker)
     local header = tracker and tracker.Header
     local minimize = header and header.MinimizeButton
     -- La cabecera puede existir antes que MinimizeButton o ContentsFrame.

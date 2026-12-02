@@ -27,7 +27,7 @@ function View.GetViewHeight(tracker, excludeOwn)
     return math.max(0,available-inset),inset
 end
 function View.GetState()
-    local tracker=_G.QuestObjectiveTracker
+    local tracker=(ns.ActiveTracker and ns.ActiveTracker() or _G.QuestObjectiveTracker)
     local parent=tracker and tracker.parentContainer
     local height=parent and safe(parent.GetHeight,parent)
     local bottom

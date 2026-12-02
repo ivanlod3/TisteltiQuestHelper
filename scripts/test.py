@@ -26,7 +26,6 @@ def main():
         ('test_v51_status.lua', [ADDON/'QuestHelper_Status.lua', ADDON/'QuestHelper_TurnInFilter.lua']),
         ('test_v51_sort.lua', [ADDON/'QuestHelper_TrackerSort.lua']),
         ('test_v51_filter_swap.lua', [ADDON/'QuestHelper_Status.lua', ADDON/'QuestHelper_TurnInFilter.lua']),
-        ('test_native_geometry.lua', [ADDON]),
         ('test_native_layout_plan.lua', [ADDON]),
         ('test_tracker_accordion.lua', [ADDON]),
         ('test_recent_progress.lua', [ADDON]),
@@ -35,6 +34,8 @@ def main():
         ('test_header_space.lua', [ADDON]),
         ('test_manual_menu_safety.lua', [ADDON]),
     ]
+    # Legacy post-layout geometry assertions are archived in the 0.7.61 tag.
+    # Native reference integration is mandatory for experimental CI.
     if args.native_reference:
         for filename in ('MixinUtil.lua','Blizzard_ObjectiveTrackerModule.lua','Blizzard_QuestObjectiveTracker.lua','Blizzard_ObjectiveTrackerContainer.lua'):
             if not (args.native_reference / filename).is_file():
