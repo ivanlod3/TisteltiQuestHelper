@@ -85,6 +85,9 @@ local function node(kind,parent)
  function n:CreateFontString()return node('font',self)end
  function n:CreateTexture()return node('texture',self)end
  for _,k in ipairs({'RegisterForClicks','SetFont','SetFontObject','SetJustifyH','SetWordWrap','SetNonSpaceWrap','SetMaxLines','SetHitRectInsets','SetTextColor','SetColorTexture','SetVertexColor','SetAtlas','SetTexture','SetAllPoints','SetMaxLetters','SetAutoFocus'})do n[k]=function()end end
+ function n:SetTextColor(r,g,b,a)self.textColor={r,g,b,a or 1}end
+ function n:GetTextColor()return unpack(self.textColor or {1,.82,0,1})end
+ function n:SetVertexColor(r,g,b,a)self.vertexColor={r,g,b,a or 1}end
  frames[#frames+1]=n;return n
 end
 CreateFrame=function(kind,_,parent,template)
@@ -432,20 +435,27 @@ local function layout()
 end
 local state=layout();assert(state.native==23 and #state.auxiliary==1)
 assert(state.auxiliary[1].frame.template=='TisteltiQuestHelperZoneBlockTemplate','synthetic row entered native shared template pool')
-local function checkArrowColumn(row,poi)
+local function checkArrowColumn(row,poi,collapsed)
  local arrow=assert(row.tqhArrow)
  local point,relative,relativePoint,x=arrow:GetPoint(1)
- local pp,pr,prp,px=poi:GetPoint(1)
- assert(point=="RIGHT" and relative==row.HeaderText and relativePoint=="LEFT")
- assert(pp=="TOPRIGHT" and prp=="TOPLEFT")
- -- Mock's GetWidth solves a RIGHT anchor as if it also had LEFT;
- -- use the recorded explicit SetSize for these singly anchored regions.
- assert(arrow.width==12 and poi.width==20)
- assert(x-arrow.width/2==px-poi.width/2,
-  "zone disclosure arrow must be centered on native POI column")
+ assert(point=="LEFT" and relative==row.HeaderText and relativePoint=="LEFT")
+ local nativeLeft=-7-20
+ if poi then
+  local pp,pr,prp,px=poi:GetPoint(1)
+  assert(pp=="TOPRIGHT" and prp=="TOPLEFT" and poi.width==20)
+  nativeLeft=px-poi.width
+ end
+ local artworkInset=collapsed and 4 or 2
+ assert(arrow.width==12 and x+artworkInset==nativeLeft,
+  "visible zone disclosure edge must align with native POI left")
  assert(row.offsetX==active.blockOffsetX,"zone title inset changed")
+ local r,g,b=active.Header.Text:GetTextColor()
+ local tr,tg,tb,ta=row.HeaderText:GetTextColor()
+ local ar,ag,ab,aa=unpack(arrow.vertexColor)
+ assert(tr==r and tg==g and tb==b and ta==1,"zone title color differs from native header")
+ assert(ar==r and ag==g and ab==b and aa==1,"zone arrow color differs from native header")
 end
-checkArrowColumn(state.auxiliary[1].frame,assert(active:GetExistingBlock(2).poiButton))
+checkArrowColumn(state.auxiliary[1].frame,assert(active:GetExistingBlock(2).poiButton),false)
 for _,id in ipairs(ids)do
  local b=active:GetExistingBlock(id)
  assert(b:GetScript('OnMouseWheel')==nil and b:IsMouseClickEnabled()==nil,'native pooled row input was changed')
@@ -496,9 +506,9 @@ restored:GetScript('OnClick')(restored);assert(clickedQuest==2)
 Z.ToggleZone('Zona');drain();assert(layout().native==0)
 -- Folding and unfolding reuse the same disclosure column.
 local foldedHeading=assert(layout().auxiliary[1].frame)
-assert(select(4,foldedHeading.tqhArrow:GetPoint(1))==-11)
+checkArrowColumn(foldedHeading,nil,true)
 Z.ToggleZone('Zona');drain();assert(layout().native==23)
-checkArrowColumn(layout().auxiliary[1].frame,assert(active:GetExistingBlock(2).poiButton))
+checkArrowColumn(layout().auxiliary[1].frame,assert(active:GetExistingBlock(2).poiButton),false)
 local search;for _,f in ipairs(frames)do if f.kind=='EditBox'then search=f end end
 assert(search);search:SetText('Mision 12');drain()
 assert(layout().native==1 and layout().geometry[1].id==12)

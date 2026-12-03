@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.65 — 2026-12-03 (experimental)
+
+- Align the visible left edge of the zone arrow with the native POI left edge instead of the center; compensate the two textures' different observed transparent insets. Keep all existing native anchors and zone title inset.
+- Match zone title and arrow to the current native Misiones header color at full opacity. Regression covers both orientations and color; live visual confirmation pending.
+
 ## 0.7.64 — 2026-12-03 (experimental)
 
 - Align the 12-unit zone disclosure arrow horizontally with the native 20-unit quest POI center. Preserve the existing title inset, native quest/POI/item anchors, scroll and module ownership.

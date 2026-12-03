@@ -274,6 +274,23 @@ local function applyViewport(frame)
     if read(scroll.IsShown,scroll)~=shown then scroll:SetShown(shown) end
     if ns.Perf then ns.Perf.Trace(frame.tqhIsQuest and "native.viewport" or "native.profession.viewport",full,viewport,budget) end
 end
+-- Use the actual native module header's current color (including skins),
+-- not OBJECTIVE_TRACKER_COLOR.Header, which deliberately dims block titles.
+local function zoneColor(frame)
+    local text=frame.Header and frame.Header.Text
+    if text and type(text.GetTextColor)=="function" then
+        local ok,r,g,b=pcall(text.GetTextColor,text)
+        if ok and num(r) and num(g) and num(b)
+            and r>=0 and r<=1 and g>=0 and g<=1 and b>=0 and b<=1 then
+            return r,g,b
+        end
+    end
+    if NORMAL_FONT_COLOR and type(NORMAL_FONT_COLOR.GetRGB)=="function" then
+        local ok,r,g,b=pcall(NORMAL_FONT_COLOR.GetRGB,NORMAL_FONT_COLOR)
+        if ok and num(r) and num(g) and num(b) then return r,g,b end
+    end
+    return 1,0.82,0
+end
 local function createHeading(frame,zone,collapsed)
     local key="tqh-zone:"..zone
     local row=frame:GetBlock(key,"TisteltiQuestHelperZoneBlockTemplate")
@@ -289,14 +306,12 @@ local function createHeading(frame,zone,collapsed)
         if font then row.HeaderText:SetFontObject(font) end
     end
     row:SetHeader(zone)
+    local r,g,b=zoneColor(frame)
+    row.HeaderText:SetTextColor(r,g,b,1)
     row.height=math.max(18,row.height or 0)
     if not row.tqhArrow then
         local arrow=row:CreateTexture(nil,"ARTWORK")
         arrow:SetSize(12,12)
-        -- Forever 71139: native POI is 20x20, TOPRIGHT to title TOPLEFT
-        -- at -7,+5. Horizontal center is -7-20/2 = -17.
-        -- Keep the title inset; the 12-unit arrow's right edge is -11.
-        arrow:SetPoint("RIGHT",row.HeaderText,"LEFT",-11,0)
         row.tqhArrow=arrow
         row.OnHeaderClick=function(self,button)
             if button=="LeftButton" and ns.TrackerZones then ns.TrackerZones.ToggleZone(self.tqhZone) end
@@ -305,7 +320,18 @@ local function createHeading(frame,zone,collapsed)
         row.OnHeaderLeave=function()end
     end
     local arrowPath="Interface\\AddOns\\TisteltiUtils_QuestHelper\\media\\Arrow"..(collapsed and "Right" or "Down")..".tga"
-    if row.tqhArrowPath~=arrowPath then row.tqhArrow:SetTexture(arrowPath);row.tqhArrowPath=arrowPath end
+    -- Align the visible left edge, not the center. Native POI begins at
+    -- -7-20=-27 relative to the title. Screenshot at 0.7.64 shows the
+    -- arrow artwork inset another ~2 units (down), ~4 units (right).
+    -- Compensate those transparent margins without shifting zone titles
+    -- or any native quest control. Re-anchor only when orientation changes.
+    if row.tqhArrowPath~=arrowPath then
+        row.tqhArrow:SetTexture(arrowPath)
+        row.tqhArrow:ClearAllPoints()
+        row.tqhArrow:SetPoint("LEFT",row.HeaderText,"LEFT",collapsed and -31 or -29,0)
+        row.tqhArrowPath=arrowPath
+    end
+    row.tqhArrow:SetVertexColor(r,g,b,1)
     if row.tqhArrow and read(row.tqhArrow.IsShown,row.tqhArrow)==false then row.tqhArrow:Show() end
     if row.HeaderButton and read(row.HeaderButton.IsShown,row.HeaderButton)~=true then row.HeaderButton:Show() end
     return frame:LayoutBlock(row)==true
