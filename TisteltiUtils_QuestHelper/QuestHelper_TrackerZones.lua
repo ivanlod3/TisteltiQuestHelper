@@ -278,6 +278,11 @@ local function syncControls()
     if ns.TurnInFilter and ns.TurnInFilter.EnsureButton then ns.TurnInFilter.EnsureButton() end
     if Engine.GetActive() then
         if resumeSearch then resumeSearch() else makeSearch() end
+    elseif searchButton then
+        if searchBox then searchBox:Hide();searchBox:ClearFocus() end
+        searchButton:Hide()
+        if ns.ActiveTracker() and ns.ActiveTracker().Header then ns.ActiveTracker().Header.Text:Show() end
+        searchVisible=false;searchQuery="";searchCorpus={}
     end
     if ns.TrackerAccordion then ns.TrackerAccordion.Initialize(true) end
 end
@@ -308,6 +313,7 @@ function Zones.RefreshSettings(key)
     if key=="trackerSearchButton" then
         if not unsafe() then syncControls() end
     end
+    if key=="trackerScrollBeta" and not unsafe() then recover() end
     Engine.Request(true)
 end
 function Zones.HandlesRecent() return Engine.GetActive()~=nil end
@@ -343,7 +349,7 @@ function Zones.GetDiagnosticState()
         professionEngine=Engine.GetProfessionReason and Engine.GetProfessionReason(),
         professionViewport=profession and profession.tqhViewport,
         professionContentHeight=profession and profession.tqhFull,
-        native=native,watches=total,rows=rows,index=active and safe(active.tqhScroll.GetVerticalScroll,active.tqhScroll),
+        native=native,watches=total,rows=rows,index=active and active.tqhScroll and safe(active.tqhScroll.GetVerticalScroll,active.tqhScroll),
         last=nil,key=nil,query=searchQuery,collapsed=collapsed,geometry=geometry,auxiliary=auxiliary,
         viewport=active and active.tqhViewport,contentHeight=active and active.tqhFull,
         questDirty=frame and not unsafe() and safe(frame.IsDirty,frame),

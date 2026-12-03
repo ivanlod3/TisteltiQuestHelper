@@ -258,7 +258,7 @@ local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos
 local originalContent,originalHeader=tracker.ContentsFrame,tracker.Header
 local originalWidth=originalContent:GetWidth()
 local beforeHooks,afterHooks={},{}
-if identityContract or enumerationPrototype then
+if true then
  hooksecurefunc(tracker,"AddBlock",function(_,block)
   if type(block.id)=="number" then beforeHooks[block]=block.id end
  end)
@@ -379,10 +379,15 @@ if identityContract then
  print("OK native identity, third-party hooks and horizontal boundary contract")
  return
 end
-assert(_G.QuestObjectiveTracker==tracker and active~=tracker)
-assert(container:HasModule(active) and not container:HasModule(tracker))
-assert(not tracker:IsShown() and not tracker:IsEventRegistered('QUEST_LOG_UPDATE'))
-for k,v in pairs(originals)do assert(tracker[k]==v,'native method replaced: '..k)end
+assert(_G.QuestObjectiveTracker==tracker and active==tracker)
+assert(container:HasModule(tracker) and tracker:IsEventRegistered('QUEST_LOG_UPDATE'))
+assert(active.Header==originalHeader and active.ContentsFrame==originalContent)
+assert(active.ContentsFrame:GetWidth()==originalWidth)
+assert(active.UpdateSingle==originals.UpdateSingle and active.GetBlock==originals.GetBlock)
+hooksecurefunc(tracker,"AddBlock",function(_,block)
+ if type(block.id)=="number" then afterHooks[block]=block.id end
+end)
+active:MarkDirty();drain()
 local function layout()
  local state=Z.GetDiagnosticState()
  assert(container:GetHeight()==800 and container:GetTop()==900)
@@ -396,6 +401,7 @@ assert(state.auxiliary[1].frame.template=='TisteltiQuestHelperZoneBlockTemplate'
 for _,id in ipairs(ids)do
  local b=active:GetExistingBlock(id)
  assert(b:GetScript('OnMouseWheel')==nil and b:IsMouseClickEnabled()==nil,'native pooled row input was changed')
+ assert(beforeHooks[b]==id and afterHooks[b]==id,'third-party AddBlock observer missed original row')
 end
 local item=assert(active:GetExistingBlock(2).ItemButton)
 local click=item:GetScript('OnClick');assert(click==QuestObjectiveItemButtonMixin.OnClick and item:GetAttribute('questID')==2)
@@ -414,9 +420,12 @@ for i=1,30 do container:Update();layout();drain() end
 assert(allocations==before,'native pool grew in stable layout')
 assert(item:GetScript('OnClick')==click)
 combat=true;active:MarkDirty();drain();assert(item:IsShown());click(item);assert(clicks==2 and clickedQuest==2)
-item.protected=true;local writes=item.writes;active:MarkDirty();drain()
-assert(item.writes==writes and item:IsShown(),'protected item touched')
-combat=false;item.protected=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
+-- An unrelated protected child must not suppress the original native refresh.
+-- Actual protected item writes are not emulated as proof of hardware security.
+local unrelated=node('external-protected-control',active.Header);unrelated.protected=true
+active:MarkDirty();drain()
+assert(active:GetExistingBlock(2).ItemButton:GetAttribute('questID')==2)
+combat=false;unrelated.protected=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
 -- Reassign native log indices while keeping watch identities stable.
 -- The original item action must be rebound by the native layout pass.
 logIndex[2],logIndex[4]=4,2;questAtIndex[2],questAtIndex[4]=4,2
@@ -490,7 +499,7 @@ _G.ProfessionsRecipeTracker=prof
 ObjectiveTrackerManager:SetModuleContainer(prof,container)
 E.Recover(true)
 local p=assert(E.GetActiveProfession(),E.GetProfessionReason())
-assert(p~=prof and _G.ProfessionsRecipeTracker==prof and container:HasModule(p) and not container:HasModule(prof))
+assert(p==prof and _G.ProfessionsRecipeTracker==prof and container:HasModule(prof))
 assert(loadfile(root..'/QuestHelper_TrackerAccordion.lua'))('addon',ns)
 ns.TrackerAccordion.Initialize(true)
 drain()
@@ -522,9 +531,12 @@ assert(p:IsCollapsed() and not active:IsCollapsed(),'safe combat accordion faile
 combat=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
 opts.trackerNativeEngine=false;Z.RefreshSettings('trackerNativeEngine');drain()
 assert(E.GetActive()==nil and E.GetActiveProfession()==nil)
-assert(container:HasModule(tracker) and not container:HasModule(active))
-assert(container:HasModule(prof) and not container:HasModule(p))
-assert(tracker:IsEventRegistered('QUEST_LOG_UPDATE') and not active:IsEventRegistered('QUEST_LOG_UPDATE'))
-assert(prof:IsEventRegistered('TRACKED_RECIPE_UPDATE') and not p:IsEventRegistered('TRACKED_RECIPE_UPDATE'))
+assert(container:HasModule(tracker) and container:HasModule(prof))
+assert(tracker:IsEventRegistered('QUEST_LOG_UPDATE') and prof:IsEventRegistered('TRACKED_RECIPE_UPDATE'))
+assert(tracker.ContentsFrame:GetParent()==tracker and tracker.ContentsFrame:GetWidth()==originalWidth)
+assert(tracker.Header==originalHeader and tracker.ContentsFrame==originalContent)
+local countAfter=0
+for _,id in ipairs(ids) do local b=tracker:GetExistingBlock(id);if b and b.used then countAfter=countAfter+1;assert(afterHooks[b]==id) end end
+assert(countAfter>0 and countAfter<23,'native capacity not restored on disable')
 assert(watchWrites==0)
 print('OK native Forever reference: native block chain, items, scroll, search, folding, combat deferral and restore')
