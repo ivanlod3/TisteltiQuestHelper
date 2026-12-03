@@ -37,7 +37,7 @@ local defaults = {
     trackerZoneSections = true, -- preserve existing saved choice
     trackerSearchButton = true, -- display native search magnifier by default
     trackerSearchKeepOnBlur = true, -- retain nonempty search when the input loses focus
-    trackerScrollBeta = true, -- wheel paging if all watched quests have native blocks
+    trackerScrollBeta = true, -- real viewport for the original-instance experiment
     trackerMarkNewQuests = true, -- legacy setting (unused, retained for SavedVariables)
     trackerRecentEnabled = true, -- inline native quest highlights; no notifications
     trackerRecentSeconds = 60, -- inline glow duration: 30/60/90/120 seconds
@@ -76,6 +76,13 @@ function Config.Init()
     -- Migrar 0.7.28: una protección defectuosa deshabilitó las zonas.
     -- Ya no existe y no debe prevalecer sobre trackerZoneSections guardado.
     settings.trackerSafeMode = nil
+    -- Do not silently activate a new, security-unvalidated runtime because
+    -- the previous experimental engine was enabled. Preserve all feature
+    -- settings; opt in once again in 0.7.63, then persist that choice.
+    if settings.trackerNativeEngineRevision~=2 then
+        settings.trackerNativeEngine=false
+        settings.trackerNativeEngineRevision=2
+    end
     for key, value in pairs(defaults) do
         if type(settings[key]) ~= type(value) then settings[key] = value end
     end

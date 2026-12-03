@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.63 — 2026-12-03 (experimental client-validation candidate)
+
+- Original quest and profession instances remain registered with their existing headers, content objects, events, AddBlock observers and action methods. No replacement modules.
+- Owned scroll viewport preserves the native width and allows POI/item lateral bleed. Existing native callbacks and third-party row children are retained; scroll option can restore the original anchors.
+- Scoped native enumeration integration supports grouping, folding, search and seven sort modes. In restricted state native updates are not suppressed; unsafe presentation defers, with live security and clipping still pending.
+- Add read-only diagnostic records for header/row children, clipping bounds and method security. Experimental activation requires new opt-in; reload to remove inert wrappers. Only reviewed Forever 71139 is supported.
+- Automated tests are not live taint or hardware click verification. No stable release or main merge.
+
 ## 0.7.62 — 2026-12-02
 
 - Isolated synthetic header templates from Forever's shared pools; no mouse/input changes to pooled native quest rows.

@@ -129,7 +129,8 @@ function Zones.BuildPlan(infos)
     if not limited then
         if option("trackerSearchButton") then
             for _,info in ipairs(infos) do
-                if readable(info) and readable(info.quest) then
+                if readable(info) and type(info)=="table" and readable(info.quest)
+                    and (type(info.quest)=="table" or type(info.quest)=="userdata") then
                     local id=safe(info.quest.GetID,info.quest)
                     if type(id)=="number" then searchMatches(id,info.quest) end
                 end

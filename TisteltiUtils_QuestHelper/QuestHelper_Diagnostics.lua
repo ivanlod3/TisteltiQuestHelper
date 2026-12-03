@@ -114,13 +114,47 @@ local function snapshot(label)
         .. "\tcontents=" .. text(field(tracker, "contentsHeight")) .. "\tstate=" .. text(field(tracker, "state"))
         .. "\tskipped=" .. text(field(tracker, "hasSkippedBlocks"))
     appendRegion(out, "contentsFrame", field(tracker, "ContentsFrame"))
+    -- Report actual original-instance identity, clipping rectangles and
+    -- third-party header/row children without modifying their geometry.
+    local function listChildren(owner,label)
+        if not owner or type(field(owner,"GetChildren"))~="function" then return end
+        local ok,children=pcall(function()return {owner:GetChildren()}end)
+        if not ok or not readable(children) or (canaccesstable and not canaccesstable(children)) then return end
+        for i,child in ipairs(children) do
+            if i>40 then break end
+            if readable(child) and safe(field(child,"IsShown"),child)==true then
+                appendRegion(out,label,child)
+            end
+        end
+    end
+    local function moduleDetails(module,label,global)
+        if not module then return end
+        local parent=field(module,"parentContainer")
+        out[#out+1]="MODULE\t"..label.."\tglobal="..text(module==global)
+            .."\tmember="..text(safe(field(parent,"HasModule"),parent,module))
+            .."\tcontents="..text(field(module,"contentsHeight"))
+        appendRegion(out,label..".header",field(module,"Header"))
+        appendRegion(out,label..".content",field(module,"ContentsFrame"))
+        appendRegion(out,label..".scroll",field(module,"tqhScroll"))
+        listChildren(field(module,"Header"),label..".headerChild")
+        if ns.NativeTracker and ns.NativeTracker.GetViewInfo then
+            local view=safe(ns.NativeTracker.GetViewInfo,module)
+            if type(view)=="table" then
+                out[#out+1]="VIEW\t"..label.."\tattached="..text(view.viewAttached)
+                    .."\tstock="..text(view.stock).."\tleftBleed="..text(view.leftBleed).."\trightBleed="..text(view.rightBleed)
+            end
+        end
+    end
+    moduleDetails(tracker,"quests",_G.QuestObjectiveTracker)
+    moduleDetails((ns.ActiveProfessionTracker and ns.ActiveProfessionTracker() or _G.ProfessionsRecipeTracker),
+        "professions",_G.ProfessionsRecipeTracker)
     if state.capacity then
         local c=state.capacity
         out[#out+1]="CAPACITY\tenabled=" .. text(c.enabled) .. "\treason=" .. text(c.reason)
             .. "\tbase=" .. text(c.base) .. "\texpanded=" .. text(c.expanded) .. "\tview=" .. text(c.view)
     end
     if tracker and issecurevariable then
-        for _, key in ipairs({"EnumQuestWatchData", "BuildQuestWatchInfos", "isDirty", "availableHeight", "contentsHeight", "state", "usedBlocks"}) do
+        for _, key in ipairs({"EnumQuestWatchData", "BuildQuestWatchInfos", "Update", "CanFitBlock", "LayoutContents", "EndLayout", "AddBlock", "UpdateSingle", "isDirty", "availableHeight", "contentsHeight", "state", "usedBlocks"}) do
             local ok, secure, source = pcall(issecurevariable, tracker, key)
             if ok then out[#out+1] = "SECURITY\t" .. key .. "\t" .. text(secure) .. "\t" .. text(source) end
         end
@@ -151,7 +185,11 @@ local function snapshot(label)
             .. "\tready=" .. text(ns.QuestStatus and ns.QuestStatus.IsReady(id))
             .. "\ttitle=" .. text(safe(Q.GetTitleForQuestID, id))
         out[#out + 1] = "BLOCK\t" .. blockInfo(b)
-        if b then detail(out, b) end
+        if b then
+            detail(out, b)
+            listChildren(b,"rowChild")
+            appendRegion(out,"rightEdge",field(b,"rightEdgeFrame"),id)
+        end
     end
     for _, row in ipairs(state.auxiliary or {}) do
         local shown = safe(field(row.frame, "IsShown"), row.frame)
@@ -314,7 +352,7 @@ local function export(raw, compact)
     reportTitle="Diagnóstico QuestHelper"
     local version, build = "?", "?"
     if GetBuildInfo then version, build = GetBuildInfo() end
-    local header = "TQHDIAG/1 addon=0.7.62 client=" .. text(version) .. " build=" .. text(build)
+    local header = "TQHDIAG/1 addon=0.7.63 client=" .. text(version) .. " build=" .. text(build)
         .. " snapshots=" .. #samples .. " dropped=" .. dropped .. " error=" .. text(failure)
         .. "\nrect=left,top,width,height,effectiveScale,shown,visible; anchors=point,relativeFrame,relativePoint,x,y\n"
     local body = header .. (compact and compactSummary() or table.concat(samples,"\n\n"))

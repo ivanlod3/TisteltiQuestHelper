@@ -43,6 +43,12 @@ function Engine.GetReason() return reason end
 function ns.ActiveTracker() return active or _G.QuestObjectiveTracker end
 function Engine.GetActiveProfession() return activeProfession end
 function Engine.GetProfessionReason() return professionReason end
+function Engine.GetViewInfo(frame)
+    local s=frame and installed[frame]
+    if not s then return nil end
+    return {enabled=s.enabled,stock=s.stock,viewAttached=s.viewAttached,
+        leftBleed=LEFT_BLEED,rightBleed=RIGHT_BLEED}
+end
 function ns.ActiveProfessionTracker() return activeProfession or _G.ProfessionsRecipeTracker end
 -- Leave a coherent generation visible if the client locks a dependency.
 -- Item existence alone never rejects presentation.
@@ -104,24 +110,19 @@ local function ownScroll(frame,state)
             owned:EnableMouseWheel(true)
             owned:HookScript("OnMouseWheel",function(_,delta) Engine.Scroll(delta,frame) end)
         end
-        -- One hook for wheel forwarding, never overwrite another handler.
-        frame.Header:HookScript("OnMouseWheel",function(_,delta)
-            if state.enabled and state.viewAttached then Engine.Scroll(delta,frame) end
-        end)
-        state.headerWheel=read(frame.Header.IsMouseWheelEnabled,frame.Header)
     end
     if state.viewAttached then return true end
     local content=frame.ContentsFrame
     local points={}
     for i=1,content:GetNumPoints() do points[i]={content:GetPoint(i)} end
     state.saved={parent=content:GetParent(),points=points,width=content:GetWidth(),height=content:GetHeight()}
+    -- Mark the rollback record before the first structural write.
+    state.viewAttached=true
     content:ClearAllPoints()
     content:SetParent(state.surface)
     content:SetPoint("TOPLEFT",state.surface,"TOPLEFT",LEFT_BLEED,0)
     content:SetSize(math.max(1,state.saved.width),math.max(1,state.saved.height))
-    frame.Header:EnableMouseWheel(true)
     frame.tqhScroll=scroll
-    state.viewAttached=true
     scroll:Hide()
     return true
 end
@@ -134,7 +135,6 @@ local function restoreScroll(frame,state)
     content:SetSize(saved.width,saved.height)
     for _,point in ipairs(saved.points) do content:SetPoint(unpack(point)) end
     state.scroll:Hide()
-    -- Do not disable a wheel handler potentially enabled by another addon.
     frame.tqhScroll=nil
     state.viewAttached=false
     frame.tqhFull,frame.tqhViewport,frame.tqhLastFull,frame.tqhLastView,frame.tqhLastWidth=nil,nil,nil,nil,nil
@@ -464,8 +464,10 @@ function Engine.Attach()
         updateView(active,installed[active]);attachProfession();return true
     end
     if GetBuildInfo then
-        local version,_,_,interface=GetBuildInfo()
-        if version~="1.60.1" or interface~=16001 then reason="not-forever-1.60.1";return false end
+        local version,build,_,interface=GetBuildInfo()
+        if version~="1.60.1" or tostring(build)~="71139" or interface~=16001 then
+            reason="unreviewed-forever-build";return false
+        end
     end
     local o=_G.QuestObjectiveTracker
     local m=ObjectiveTrackerManager

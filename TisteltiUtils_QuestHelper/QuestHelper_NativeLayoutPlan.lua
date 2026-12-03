@@ -28,7 +28,8 @@ function Plan.Build(infos,options)
     local entries,seen={},{}
     for i=1,count do
         local info=infos[i]
-        if not readable(info) or not readable(info.quest) then return nil,"unreadable-info" end
+        if not readable(info) or type(info)~="table" or not readable(info.quest)
+            or (type(info.quest)~="table" and type(info.quest)~="userdata") then return nil,"unreadable-info" end
         local quest=info.quest
         local id=safe(quest.GetID,quest)
         if type(id)~="number" or id<=0 or id~=math.floor(id) or seen[id] then

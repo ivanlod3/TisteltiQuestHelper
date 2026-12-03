@@ -257,12 +257,23 @@ local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos
 -- contract used by Spoken, without copying its code.
 local originalContent,originalHeader=tracker.ContentsFrame,tracker.Header
 local originalWidth=originalContent:GetWidth()
-local beforeHooks,afterHooks={},{}
-if true then
- hooksecurefunc(tracker,"AddBlock",function(_,block)
-  if type(block.id)=="number" then beforeHooks[block]=block.id end
- end)
-end
+local nativeContentLeft=originalContent:GetLeft()
+local beforeHooks,afterHooks,playControls={}, {}, {}
+local originalHeaderExtension=node("external-header-control",originalHeader)
+hooksecurefunc(tracker,"AddBlock",function(_,block)
+ if type(block.id)=="number" then
+  beforeHooks[block]=block.id
+  -- Same generic contract as Spoken: third-party child follows the
+  -- original block's native right edge; do not copy addon code.
+  if not playControls[block] then playControls[block]=node("external-play",block) end
+  local control=playControls[block]
+  control:SetSize(14,14);control:ClearAllPoints()
+  local edge=block.ItemButton
+  if edge then control:SetPoint("TOPRIGHT",edge,"BOTTOMRIGHT",0,-2)
+  else control:SetPoint("TOPRIGHT",block,"TOPRIGHT",0,0) end
+  control.questID=block.id
+ end
+end)
 local opts={trackerNativeEngine=true,trackerZoneSections=true,trackerScrollBeta=true,trackerSearchButton=true,trackerSortMode='native'}
 local ns={Config={Get=function(k)return opts[k]==true end,Settings=function()return opts end}}
 if enumerationPrototype then
@@ -375,6 +386,24 @@ if identityContract then
  local nativePOIArtLeft=tracker.blockOffsetX-7-10-16
  check("GEOM-02 normal 32-unit POI artwork fits clipping rectangle",
      not scroll or (type(leftInset)=="number" and leftInset+nativePOIArtLeft>=0))
+ local nativePOIGlowLeft=tracker.blockOffsetX-7-10-25
+ check("GEOM-03 native 50-unit POI glow fits horizontal clipping rectangle",
+     not scroll or (type(leftInset)=="number" and leftInset+nativePOIGlowLeft>=0))
+ check("GEOM-04 original content left coordinate retained",active.ContentsFrame:GetLeft()==nativeContentLeft)
+ local rightBleed=scroll and scroll:GetRight()-active.ContentsFrame:GetRight()
+ check("GEOM-05 right edge of native item artwork/count fits clipping rectangle",
+     not scroll or (type(rightBleed)=="number" and rightBleed>=16))
+ check("ADDON-04 original header child remains attached and visible",
+     originalHeaderExtension:GetParent()==originalHeader and originalHeaderExtension:IsShown())
+ local externalOK=true
+ for _,id in ipairs(ids) do
+  local b=active:GetExistingBlock(id)
+  if b and b.used then
+   local c=playControls[b]
+   externalOK=externalOK and b.parentModule==tracker and c and c:GetParent()==b and c.questID==id
+  end
+ end
+ check("ADDON-05 actual row children and menu parent identity retained",externalOK)
  assert(failures==0,("native compatibility contract: %d violations"):format(failures))
  print("OK native identity, third-party hooks and horizontal boundary contract")
  return
@@ -402,9 +431,13 @@ for _,id in ipairs(ids)do
  local b=active:GetExistingBlock(id)
  assert(b:GetScript('OnMouseWheel')==nil and b:IsMouseClickEnabled()==nil,'native pooled row input was changed')
  assert(beforeHooks[b]==id and afterHooks[b]==id,'third-party AddBlock observer missed original row')
+ local c=assert(playControls[b]);assert(c:GetParent()==b and c.questID==id and b.parentModule==tracker)
 end
 local item=assert(active:GetExistingBlock(2).ItemButton)
 local click=item:GetScript('OnClick');assert(click==QuestObjectiveItemButtonMixin.OnClick and item:GetAttribute('questID')==2)
+local play=assert(playControls[active:GetExistingBlock(2)])
+local _,edge,point=play:GetPoint(1)
+assert(edge==item and point=="BOTTOMRIGHT",'third-party control lost native item anchor')
 click(item);assert(clicks==1 and clickedQuest==2)
 item:OnEnter();assert(tooltipQuest==2)
 item:OnEvent('BAG_UPDATE_COOLDOWN');assert(item.Cooldown.duration==5)
@@ -500,6 +533,8 @@ ObjectiveTrackerManager:SetModuleContainer(prof,container)
 E.Recover(true)
 local p=assert(E.GetActiveProfession(),E.GetProfessionReason())
 assert(p==prof and _G.ProfessionsRecipeTracker==prof and container:HasModule(prof))
+local recipeHeaderControl=node("external-recipe-search",prof.Header)
+assert(recipeHeaderControl:GetParent()==p.Header and recipeHeaderControl:IsShown())
 assert(loadfile(root..'/QuestHelper_TrackerAccordion.lua'))('addon',ns)
 ns.TrackerAccordion.Initialize(true)
 drain()
@@ -529,6 +564,11 @@ container:SetHeight(800);drain();checkTogether()
 combat=true;active:SetCollapsed(false);drain()
 assert(p:IsCollapsed() and not active:IsCollapsed(),'safe combat accordion failed')
 combat=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain()
+assert(recipeHeaderControl:GetParent()==prof.Header and recipeHeaderControl:IsShown())
+opts.trackerScrollBeta=false;Z.RefreshSettings('trackerScrollBeta');drain()
+assert(not active.tqhScroll and not p.tqhScroll and tracker.ContentsFrame:GetParent()==tracker)
+opts.trackerScrollBeta=true;Z.RefreshSettings('trackerScrollBeta');drain()
+assert(active.tqhScroll and p.tqhScroll and tracker.ContentsFrame:GetWidth()==originalWidth)
 opts.trackerNativeEngine=false;Z.RefreshSettings('trackerNativeEngine');drain()
 assert(E.GetActive()==nil and E.GetActiveProfession()==nil)
 assert(container:HasModule(tracker) and container:HasModule(prof))

@@ -408,7 +408,10 @@ local function registerOptions()
     recentDurationDropdown()
     header(layout, "Opciones del seguimiento nativo")
     checkbox("trackerNativeEngine", "Motor nativo ampliado (experimental)",
-        "Usa plantillas y distribución de Forever con scroll real. Desactiva para recuperar el tracker original fuera de combate.")
+        "Conserva las instancias originales de Forever 71139. Requiere probar taint y acciones reales. " ..
+        "Desactiva y recarga la interfaz (/reload) para restaurar también los métodos sin wrappers.")
+    checkbox("trackerScrollBeta", "Scroll real de misiones y profesiones",
+        "Requiere el motor experimental. Conserva el ancho nativo y amplía los límites laterales de recorte.")
     trackerDropdown()
     checkbox("trackerZoneSections", "Agrupar por zonas (clic en título para plegar)",
         "Activado por defecto. Reutiliza las misiones y botones nativos. " ..

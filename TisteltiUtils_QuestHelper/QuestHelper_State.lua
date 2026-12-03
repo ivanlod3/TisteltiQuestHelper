@@ -31,7 +31,7 @@ function Perf.BuildReport()
     if GetBuildInfo then local v,b=GetBuildInfo();append("client",v);append("build",b) end
     if ns.Config and ns.Config.Settings then
         local opts=ns.Config.Settings() or {}
-        for _,key in ipairs({"trackerScrollBeta","trackerZoneSections","trackerSortMode","trackerRecentEnabled","markBaganator"}) do append("option."..key,opts[key]) end
+        for _,key in ipairs({"trackerNativeEngine","trackerScrollBeta","trackerZoneSections","trackerSortMode","trackerRecentEnabled","markBaganator"}) do append("option."..key,opts[key]) end
     end
     if ns.NativeCapacity and ns.NativeCapacity.GetState then
         local ok,state=pcall(ns.NativeCapacity.GetState)
