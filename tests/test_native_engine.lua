@@ -240,8 +240,8 @@ container.topModulePadding=38;container.bottomModulePadding=10;container.moduleS
 container.topPaddingProviders={};container.modules={};container.NineSlice=node('background',container)
 container.IsInDefaultPosition=function()return false end
 container:SetScript('OnSizeChanged',container.OnSizeChanged)
-local tracker=node('tracker',container);mix(tracker,QuestObjectiveTrackerMixin)
-tracker.Header=node('header',tracker);tracker.Header.Text=node('font');tracker.Header.MinimizeButton=node('button')
+local tracker=node('tracker',container);tracker.width=260;mix(tracker,QuestObjectiveTrackerMixin)
+tracker.Header=node('header',tracker);tracker.Header.width=260;tracker.Header.Text=node('font');tracker.Header.MinimizeButton=node('button')
 tracker.Header.PlayAddAnimation=noop;tracker.Header.SetCollapsed=noop;tracker.Header.height=26
 tracker.ContentsFrame=node('contents',tracker);tracker.ContentsFrame.width=260
 tracker.ContentsFrame:SetPoint('TOPLEFT',tracker,'TOPLEFT',0,-26)
@@ -256,7 +256,7 @@ local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos
 -- addon-private pointer. This reproduces the observable AddBlock/Sweep
 -- contract used by Spoken, without copying its code.
 local originalContent,originalHeader=tracker.ContentsFrame,tracker.Header
-local originalWidth=tracker:GetWidth()
+local originalWidth=originalContent:GetWidth()
 local beforeHooks,afterHooks={},{}
 if identityContract or enumerationPrototype then
  hooksecurefunc(tracker,"AddBlock",function(_,block)
