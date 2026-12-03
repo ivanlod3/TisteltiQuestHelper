@@ -51,6 +51,7 @@ def main():
             if not (args.native_reference / filename).is_file():
                 parser.error('Missing native reference: ' + filename)
         cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve()]))
+        cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--enumeration-prototype']))
         if args.identity_contract:
             cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--identity-contract']))
     for name, paths in cases:

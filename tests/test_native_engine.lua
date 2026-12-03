@@ -1,5 +1,6 @@
 local root, reference=assert(arg[1]),assert(arg[2])
 local identityContract=arg[3]=="--identity-contract"
+local enumerationPrototype=arg[3]=="--enumeration-prototype"
 local frames, watchWrites, nativeCalls, combat = {}, 0, 0, false
 local function node(kind,parent)
  local n={kind=kind,parent=parent,anchors={},width=240,height=28,shown=true,writes=0,scripts={},clamp={0,0,0,0}}
@@ -247,13 +248,79 @@ local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos
 local originalContent,originalHeader=tracker.ContentsFrame,tracker.Header
 local originalWidth=tracker:GetWidth()
 local beforeHooks,afterHooks={},{}
-if identityContract then
+if identityContract or enumerationPrototype then
  hooksecurefunc(tracker,"AddBlock",function(_,block)
   if type(block.id)=="number" then beforeHooks[block]=block.id end
  end)
 end
 local opts={trackerNativeEngine=true,trackerZoneSections=true,trackerScrollBeta=true,trackerSearchButton=true,trackerSortMode='native'}
 local ns={Config={Get=function(k)return opts[k]==true end,Settings=function()return opts end}}
+if enumerationPrototype then
+ local originalAddBlock=tracker.AddBlock
+ local originalUpdate=tracker.Update
+ local originalParent=tracker.ContentsFrame:GetParent()
+ local headerExtension=node("external-header-control",tracker.Header)
+ local enumBefore,enumAfter=0,0
+ hooksecurefunc(tracker,"EnumQuestWatchData",function()enumBefore=enumBefore+1 end)
+ local probe=assert(loadfile(root..'/../experiments/NativeEnumerationProbe.lua'))()
+ local mode="descending"
+ local state=assert(probe.Install(tracker,function(quests)
+  if mode=="invalid" then return {quests[1],quests[1]} end
+  if mode=="error" then error("planner failed") end
+  table.sort(quests,function(a,b)
+   if mode=="descending" then return a:GetID()>b:GetID() end
+   return a:GetID()<b:GetID()
+  end)
+  return quests
+ end))
+ -- Mimic a second addon registering after activation. Neither hook belongs
+ -- to the probe; they must observe the original live module.
+ hooksecurefunc(tracker,"EnumQuestWatchData",function()enumAfter=enumAfter+1 end)
+ hooksecurefunc(tracker,"AddBlock",function(_,block)
+  if type(block.id)=="number" then afterHooks[block]=block.id end
+ end)
+ local function refresh()
+  tracker:MarkDirty();drain()
+  assert(_G.QuestObjectiveTracker==tracker and container:HasModule(tracker))
+  assert(tracker:IsEventRegistered("QUEST_LOG_UPDATE") and tracker:IsEventRegistered("QUEST_WATCH_LIST_CHANGED"))
+  assert(tracker.Header==originalHeader and tracker.ContentsFrame==originalContent)
+  assert(tracker.ContentsFrame:GetParent()==originalParent and tracker.ContentsFrame:GetWidth()==originalWidth)
+  assert(headerExtension:GetParent()==originalHeader and headerExtension:IsShown())
+  assert(tracker.Update==originalUpdate and tracker.UpdateSingle==originals.UpdateSingle
+   and tracker.GetBlock==originals.GetBlock and tracker.CanFitBlock==originals.CanFitBlock)
+  local b=tracker.firstBlock;local count=0
+  while b do
+   assert(tracker:GetExistingBlock(b.id)==b and b.used)
+   assert(beforeHooks[b]==b.id and afterHooks[b]==b.id,"external hook missed a live block")
+   count=count+1;b=b.nextBlock
+  end
+  assert(count>0 and count<23,"native capacity changed during enumeration proof")
+ end
+ refresh()
+ assert(tracker.firstBlock.id==23 and state.reason=="ordered")
+ assert(enumBefore>0 and enumAfter>0)
+ mode="invalid";refresh();assert(tracker.firstBlock.id==1 and state.reason=="native-order-invalid-plan")
+ mode="error";refresh();assert(tracker.firstBlock.id==1 and state.reason=="native-order-invalid-plan")
+ mode="ascending";refresh()
+ local item=assert(tracker:GetExistingBlock(2).ItemButton)
+ local click=item:GetScript("OnClick")
+ assert(click==QuestObjectiveItemButtonMixin.OnClick and item:GetAttribute("questID")==2)
+ click(item);assert(clickedQuest==2)
+ item:OnEnter();assert(tooltipQuest==2)
+ -- Native combat enumeration, including log-index changes, is never deferred.
+ combat=true;mode="descending"
+ logIndex[2],logIndex[4]=4,2;questAtIndex[2],questAtIndex[4]=4,2
+ refresh();assert(tracker.firstBlock.id==1)
+ local rebound=assert(tracker:GetExistingBlock(2).ItemButton)
+ assert(rebound:GetAttribute("questID")==2 and rebound:GetAttribute("questLogIndex")==4)
+ rebound:GetScript("OnClick")(rebound);assert(clickedQuest==2)
+ combat=false;refresh();assert(tracker.firstBlock.id==23)
+ local before=enumAfter
+ state.Disable();refresh();assert(tracker.firstBlock.id==1 and enumAfter>before)
+ assert(watchWrites==0,"prototype mutated native watch membership")
+ print("OK OFFLINE prototype: original identity, pre/post hooks, native capacity, item index rebind, invalid-plan recovery; live taint NOT tested")
+ return
+end
 for _,file in ipairs({'QuestHelper_TrackerSort.lua','QuestHelper_NativeLayoutPlan.lua','QuestHelper_NativeTracker.lua','QuestHelper_NativeCapacity.lua','QuestHelper_TrackerZones.lua'})do assert(loadfile(root..'/'..file))('addon',ns)end
 local E,Z=ns.NativeTracker,ns.TrackerZones
 Z.Initialize()
