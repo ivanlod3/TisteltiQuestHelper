@@ -1,4 +1,4 @@
-name: Publish experimental 0.7.65 ZIP
+name: Publish experimental 0.7.66 ZIP
 on:
   push:
     branches:
@@ -26,6 +26,10 @@ jobs:
           for file in Blizzard_ObjectiveTrackerModule Blizzard_QuestObjectiveTracker Blizzard_ObjectiveTrackerContainer Blizzard_ObjectiveTrackerShared Blizzard_ProfessionsRecipeTracker; do
             curl --fail --retry 3 -sSL "$BASE/Blizzard_ObjectiveTracker/$file.lua" -o "/tmp/forever-reference/$file.lua"
           done
+          curl --fail --retry 3 -sSL "$BASE/Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerQuestPOIBlock.lua" -o /tmp/forever-reference/Blizzard_ObjectiveTrackerQuestPOIBlock.lua
+          curl --fail --retry 3 -sSL "$BASE/Blizzard_POIButton/POIButton.xml" -o /tmp/forever-reference/POIButton.xml
+          curl --fail --retry 3 -sSL "$BASE/Blizzard_Menu/MenuVariants.lua" -o /tmp/forever-reference/MenuVariants.lua
+          curl --fail --retry 3 -sSL "$BASE/Blizzard_SharedXML/ListTemplates.xml" -o /tmp/forever-reference/ListTemplates.xml
       - name: Validate Lua 5.1
         run: python3 scripts/test.py --lua lua5.1 --native-reference /tmp/forever-reference --identity-contract
       - name: Validate Lua 5.4
@@ -36,9 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=v0.7.65
+          TAG=v0.7.66
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.65.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.65 experimental" --prerelease --latest=false --notes "Experimental Forever 1.60.1 build 71139. Zone arrows align visually to the left edge of quest POIs and both the arrow and title use the native module header color. Native quest geometry and ownership unchanged. Lua 5.1/5.4 compatibility gates and package verification required. Live visual and combat/taint validation pending. No main merge."
+          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.66.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.66 experimental" --prerelease --latest=false --notes "Experimental Forever 1.60.1 build 71139. Native-relative full zone row layout, native disclosure arrow and native header color; no orientation-specific x-offset. Lua 5.1/5.4 compatibility gates and package verification required. Live visual and combat/taint validation pending. No main merge."

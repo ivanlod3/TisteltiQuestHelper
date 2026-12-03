@@ -1,4 +1,18 @@
 local root, reference=assert(arg[1]),assert(arg[2])
+local function nativeRef(name)
+ local f=assert(io.open(reference..'/'..name,'r'));local content=f:read('*a');f:close();return content
+end
+-- Extract the geometry from the pinned native source, not a second copy
+-- of the addon's constants or offsets guessed from a screenshot.
+local poiWidth,poiHeight=nativeRef('POIButton.xml'):match('name="POIButtonTemplate".-<Size x="(%d+)" y="(%d+)"/>')
+poiWidth,poiHeight=assert(tonumber(poiWidth)),assert(tonumber(poiHeight))
+local poiX,poiY=nativeRef('Blizzard_ObjectiveTrackerQuestPOIBlock.lua'):match('poiButton:SetPoint%("TOPRIGHT", self.HeaderText, "TOPLEFT", ([-%d]+), ([-%d]+)%)')
+poiX,poiY=assert(tonumber(poiX)),assert(tonumber(poiY))
+local menuArrow=assert(nativeRef('MenuVariants.lua'):match('function MenuVariants%.CreateSubmenuArrow%(frame%)(.-)\nend'))
+local arrowW,arrowH=menuArrow:match('arrow:SetSize%((%d+), (%d+)%)')
+arrowW,arrowH=assert(tonumber(arrowW)),assert(tonumber(arrowH))
+local arrowTexture=assert(menuArrow:match('arrow:SetTexture%("([^"]+)"%)')):gsub("\\\\","\\")
+local nativeGap=math.abs(assert(tonumber(nativeRef('ListTemplates.xml'):match('relativeKey="%$parent.CollapseButton" relativePoint="LEFT" x="([-%d]+)"'))))
 local identityContract=arg[3]=="--identity-contract"
 local enumerationPrototype=arg[3]=="--enumeration-prototype"
 local frames, watchWrites, nativeCalls, combat = {}, 0, 0, false
@@ -88,6 +102,8 @@ local function node(kind,parent)
  function n:SetTextColor(r,g,b,a)self.textColor={r,g,b,a or 1}end
  function n:GetTextColor()return unpack(self.textColor or {1,.82,0,1})end
  function n:SetVertexColor(r,g,b,a)self.vertexColor={r,g,b,a or 1}end
+ function n:SetTexture(texture)self.texture=texture end
+ function n:SetRotation(angle)self.rotation=angle end
  frames[#frames+1]=n;return n
 end
 CreateFrame=function(kind,_,parent,template)
@@ -212,7 +228,7 @@ ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
   return b,true
  end
  b.HeaderText=node('title',b);b.poiButton=node('poi',b);b.HeaderButton=node('button',b)
-  b.poiButton:SetSize(20,20) -- pinned Forever POIButtonTemplate
+  b.poiButton:SetSize(poiWidth,poiHeight) -- parsed from the native POI template
  function b:AddRightEdgeFrame(settings,id)
   local item=self.parentModule:GetRightEdgeFrame(settings,id)
   item:ClearAllPoints();item:SetPoint('TOPRIGHT',self,'TOPRIGHT',0,0);item:SetUp(id);return item
@@ -228,7 +244,7 @@ ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
  end
  function b:ForEachUsedLine(fn)for k,l in pairs(self.usedLines)do fn(l,k)end end
  function b:SetPOIInfo(id,complete)self.poiButton.questID=id;self.poiButton.complete=complete end
- function b:OnLayout()self.poiButton:SetPoint('TOPRIGHT',self.HeaderText,'TOPLEFT',-7,5)end
+ function b:OnLayout()self.poiButton:SetPoint('TOPRIGHT',self.HeaderText,'TOPLEFT',poiX,poiY)end
  function b:Free()self:Hide()end
  return b,true
 end,ReleaseFrame=function(_,f)releases=releases+1;f:Hide()end,map={}}
@@ -437,18 +453,27 @@ local state=layout();assert(state.native==23 and #state.auxiliary==1)
 assert(state.auxiliary[1].frame.template=='TisteltiQuestHelperZoneBlockTemplate','synthetic row entered native shared template pool')
 local function checkArrowColumn(row,poi,collapsed)
  local arrow=assert(row.tqhArrow)
- local point,relative,relativePoint,x=arrow:GetPoint(1)
- assert(point=="LEFT" and relative==row.HeaderText and relativePoint=="LEFT")
- local nativeLeft=-7-20
+ local point,relative,relativePoint,x,y=arrow:GetPoint(1)
+ assert(point=="TOPLEFT" and relative==row and relativePoint=="TOPLEFT" and x==0 and y==0,
+  "native arrow must be inside the zone block, not offset from its title")
+ local nativeLeft=active.blockOffsetX+poiX-poiWidth
  if poi then
   local pp,pr,prp,px=poi:GetPoint(1)
-  assert(pp=="TOPRIGHT" and prp=="TOPLEFT" and poi.width==20)
-  nativeLeft=px-poi.width
+  assert(pp=="TOPRIGHT" and prp=="TOPLEFT" and poi.width==poiWidth and px==poiX)
  end
- local artworkInset=collapsed and 4 or 2
- assert(arrow.width==12 and x+artworkInset==nativeLeft,
-  "visible zone disclosure edge must align with native POI left")
- assert(row.offsetX==active.blockOffsetX,"zone title inset changed")
+ -- Read the actual native block anchor, not merely the offset field.
+ local leftAnchor=assert(row:Anchor("LEFT"))
+ assert(row.offsetX==nativeLeft and leftAnchor[4]==nativeLeft,
+  "whole zone block must start at the native POI left edge")
+ local tp,tr,tp2,tx,ty=row.HeaderText:GetPoint(1)
+ assert(tp=="TOPLEFT" and tr==arrow and tp2=="TOPRIGHT" and tx==nativeGap and ty==0,
+  "zone title must follow the arrow in the same row")
+ assert(arrow.width==arrowW and arrow.height==arrowH and arrow.texture==arrowTexture,
+  "disclosure artwork or size is not the native menu arrow")
+ assert(arrow.rotation==-(collapsed and 0 or math.pi/2),"native arrow orientation incorrect")
+ local hp,hr,hrp,hx,hy=row.HeaderButton:GetPoint(1)
+ assert(hp=="TOPLEFT" and hr==row and hrp=="TOPLEFT" and hx==0 and hy==0,
+  "zone arrow is outside the clickable header")
  local r,g,b=active.Header.Text:GetTextColor()
  local tr,tg,tb,ta=row.HeaderText:GetTextColor()
  local ar,ag,ab,aa=unpack(arrow.vertexColor)
@@ -507,12 +532,24 @@ Z.ToggleZone('Zona');drain();assert(layout().native==0)
 -- Folding and unfolding reuse the same disclosure column.
 local foldedHeading=assert(layout().auxiliary[1].frame)
 checkArrowColumn(foldedHeading,nil,true)
+-- Native module inset may change, and the zone must follow it even
+-- without a currently visible quest from which to copy an anchor.
+local previousInset=active.blockOffsetX
+active.blockOffsetX=previousInset+5
+active:MarkDirty();drain()
+checkArrowColumn(assert(layout().auxiliary[1].frame),nil,true)
+active.blockOffsetX=previousInset
+active:MarkDirty();drain()
+checkArrowColumn(assert(layout().auxiliary[1].frame),nil,true)
 Z.ToggleZone('Zona');drain();assert(layout().native==23)
 checkArrowColumn(layout().auxiliary[1].frame,assert(active:GetExistingBlock(2).poiButton),false)
 local search;for _,f in ipairs(frames)do if f.kind=='EditBox'then search=f end end
 assert(search);search:SetText('Mision 12');drain()
 assert(layout().native==1 and layout().geometry[1].id==12)
 search:SetText('not found');drain();assert(layout().native==0 and #layout().auxiliary==1)
+local empty=assert(layout().auxiliary[1].frame)
+assert(empty.template=="TisteltiQuestHelperEmptyBlockTemplate" and not empty.tqhArrow,
+ "empty search must not reuse a zone block")
 search:SetText('');drain();assert(layout().native==23)
 -- A search must reveal a match inside a folded zone without losing its fold state.
 Z.ToggleZone('Zona');drain();assert(layout().native==0)

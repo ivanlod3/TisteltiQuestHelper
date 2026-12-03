@@ -47,7 +47,7 @@ def main():
     # Legacy post-layout geometry assertions are archived in the 0.7.61 tag.
     # Native reference integration is mandatory for experimental CI.
     if args.native_reference:
-        for filename in ('MixinUtil.lua','Blizzard_ObjectiveTrackerModule.lua','Blizzard_QuestObjectiveTracker.lua','Blizzard_ObjectiveTrackerContainer.lua','Blizzard_ObjectiveTrackerShared.lua','Blizzard_ProfessionsRecipeTracker.lua'):
+        for filename in ('MixinUtil.lua','Blizzard_ObjectiveTrackerModule.lua','Blizzard_QuestObjectiveTracker.lua','Blizzard_ObjectiveTrackerContainer.lua','Blizzard_ObjectiveTrackerShared.lua','Blizzard_ProfessionsRecipeTracker.lua','Blizzard_ObjectiveTrackerQuestPOIBlock.lua','POIButton.xml','MenuVariants.lua','ListTemplates.xml'):
             if not (args.native_reference / filename).is_file():
                 parser.error('Missing native reference: ' + filename)
         cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve()]))

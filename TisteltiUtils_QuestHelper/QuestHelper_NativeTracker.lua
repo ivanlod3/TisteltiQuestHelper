@@ -291,57 +291,84 @@ local function zoneColor(frame)
     end
     return 1,0.82,0
 end
+-- Layout references from Forever 1.60.1.71139, not screenshot pixels:
+-- ObjectiveTrackerQuestPOIBlock:AddPOIButton anchors TOPRIGHT to the
+-- title TOPLEFT at -7,+5; POIButtonTemplate supplies 20x20.
+-- MenuVariants.CreateSubmenuArrow supplies the native 16x16 arrow.
+-- ListHeaderVisualTemplate uses a 4-unit gap between title and control.
+local NATIVE_POI_WIDTH,NATIVE_POI_GAP=20,7
+local NATIVE_DISCLOSURE_SIZE,NATIVE_CONTROL_GAP=16,4
 local function createHeading(frame,zone,collapsed)
+    local inset=frame.blockOffsetX
+    if not num(inset) then return false end
     local key="tqh-zone:"..zone
     local row=frame:GetBlock(key,"TisteltiQuestHelperZoneBlockTemplate")
     if not readable(row) then return false end
-    -- Forever's manager shares pools by template (not by parent). The
-    -- addon-specific XML template prevents synthetic rows from ever being
-    -- recycled into a Blizzard quest/profession/other module.
+    -- The complete synthetic row starts at the native POI's left edge.
+    -- The native AnchorBlock uses block.offsetX before measuring the row.
+    -- GetBlock initially anchors it; apply our own block's offset and ask
+    -- the native layout to anchor it again only when that offset changes,
+    -- within the same pass, before SetHeader or LayoutBlock.
+    local left=inset-NATIVE_POI_GAP-NATIVE_POI_WIDTH
+    if row.offsetX~=left then
+        row.offsetX=left
+        frame:AnchorBlock(row)
+    end
     row.tqhZone=zone
     row.smartNavigationIgnored=true
-    row.offsetX=frame.blockOffsetX
-    if row.HeaderText and frame.Header and frame.Header.Text then
-        local font=read(frame.Header.Text.GetFontObject,frame.Header.Text)
-        if font then row.HeaderText:SetFontObject(font) end
-    end
-    row:SetHeader(zone)
-    local r,g,b=zoneColor(frame)
-    row.HeaderText:SetTextColor(r,g,b,1)
-    row.height=math.max(18,row.height or 0)
     if not row.tqhArrow then
         local arrow=row:CreateTexture(nil,"ARTWORK")
-        arrow:SetSize(12,12)
+        arrow:SetSize(NATIVE_DISCLOSURE_SIZE,NATIVE_DISCLOSURE_SIZE)
+        arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+        arrow:SetPoint("TOPLEFT",row,"TOPLEFT",0,0)
         row.tqhArrow=arrow
+        -- Title follows the control; the whole zone header is one row.
+        row.HeaderText:ClearAllPoints()
+        row.HeaderText:SetPoint("TOPLEFT",arrow,"TOPRIGHT",NATIVE_CONTROL_GAP,0)
+        row.HeaderText:SetPoint("RIGHT",row,"RIGHT",0,0)
+        -- The native header-click dispatcher belongs to the synthetic row.
+        -- Its hit region must include its arrow as well as its title.
+        if row.HeaderButton then
+            row.HeaderButton:ClearAllPoints()
+            row.HeaderButton:SetPoint("TOPLEFT",row,"TOPLEFT",0,0)
+            row.HeaderButton:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT",0,0)
+        end
         row.OnHeaderClick=function(self,button)
             if button=="LeftButton" and ns.TrackerZones then ns.TrackerZones.ToggleZone(self.tqhZone) end
         end
         row.OnHeaderEnter=function()end
         row.OnHeaderLeave=function()end
     end
-    local arrowPath="Interface\\AddOns\\TisteltiUtils_QuestHelper\\media\\Arrow"..(collapsed and "Right" or "Down")..".tga"
-    -- Align the visible left edge, not the center. Native POI begins at
-    -- -7-20=-27 relative to the title. Screenshot at 0.7.64 shows the
-    -- arrow artwork inset another ~2 units (down), ~4 units (right).
-    -- Compensate those transparent margins without shifting zone titles
-    -- or any native quest control. Re-anchor only when orientation changes.
-    if row.tqhArrowPath~=arrowPath then
-        row.tqhArrow:SetTexture(arrowPath)
-        row.tqhArrow:ClearAllPoints()
-        row.tqhArrow:SetPoint("LEFT",row.HeaderText,"LEFT",collapsed and -31 or -29,0)
-        row.tqhArrowPath=arrowPath
+    if row.HeaderText and frame.Header and frame.Header.Text then
+        local font=read(frame.Header.Text.GetFontObject,frame.Header.Text)
+        if font then row.HeaderText:SetFontObject(font) end
+    end
+    -- Native SetHeader measures against the actual title anchors and width.
+    row:SetHeader(zone)
+    local r,g,b=zoneColor(frame)
+    row.HeaderText:SetTextColor(r,g,b,1)
+    row.height=math.max(NATIVE_DISCLOSURE_SIZE,row.height or 0)
+    local angle=collapsed and 0 or 90
+    if row.tqhArrowAngle~=angle then
+        -- One native texture, same anchors in both states. The native
+        -- quarter-turn utility preserves its dimensions and rotates UVs.
+        if type(SetClampedTextureRotation)=="function" then
+            SetClampedTextureRotation(row.tqhArrow,angle)
+        else
+            row.tqhArrow:SetRotation(-math.rad(angle))
+        end
+        row.tqhArrowAngle=angle
     end
     row.tqhArrow:SetVertexColor(r,g,b,1)
-    if row.tqhArrow and read(row.tqhArrow.IsShown,row.tqhArrow)==false then row.tqhArrow:Show() end
+    if read(row.tqhArrow.IsShown,row.tqhArrow)==false then row.tqhArrow:Show() end
     if row.HeaderButton and read(row.HeaderButton.IsShown,row.HeaderButton)~=true then row.HeaderButton:Show() end
     return frame:LayoutBlock(row)==true
 end
 local function emptySearch(frame)
-    local row=frame:GetBlock("tqh-search-empty","TisteltiQuestHelperZoneBlockTemplate")
+    -- Separate pool so a search message cannot inherit zone geometry.
+    local row=frame:GetBlock("tqh-search-empty","TisteltiQuestHelperEmptyBlockTemplate")
     if not readable(row) then return end
-    row.tqhZone=nil
     row:SetHeader("Ninguna misión coincide con la búsqueda.")
-    if row.tqhArrow then row.tqhArrow:Hide() end
     if row.HeaderButton then row.HeaderButton:Hide() end
     row.height=math.max(18,row.height or 0)
     frame:LayoutBlock(row)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.66 — 2026-12-03 (experimental)
+
+- Lay out the entire zone header on the native POI column with Blizzard's AnchorBlock, then place the native menu disclosure arrow inside the row and its title relative to the arrow. No orientation-specific x-offsets or screenshot-derived positioning.
+- Native arrow texture, native sizing and spacing, one clickable header, exact module-header text color. Isolate empty-search rows from zone headers.
+- Regressions derive the native POI dimensions/anchors, disclosure texture/size and gap from the pinned Forever source. Check changes to native module inset while all zones are folded, and both arrow states. Live visual and combat security confirmation pending.
+
 ## 0.7.65 — 2026-12-03 (experimental)
 
 - Align the visible left edge of the zone arrow with the native POI left edge instead of the center; compensate the two textures' different observed transparent insets. Keep all existing native anchors and zone title inset.
