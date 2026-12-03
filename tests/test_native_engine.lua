@@ -438,7 +438,10 @@ local function checkArrowColumn(row,poi)
  local pp,pr,prp,px=poi:GetPoint(1)
  assert(point=="RIGHT" and relative==row.HeaderText and relativePoint=="LEFT")
  assert(pp=="TOPRIGHT" and prp=="TOPLEFT")
- assert(x-arrow:GetWidth()/2==px-poi:GetWidth()/2,
+ -- Mock's GetWidth solves a RIGHT anchor as if it also had LEFT;
+ -- use the recorded explicit SetSize for these singly anchored regions.
+ assert(arrow.width==12 and poi.width==20)
+ assert(x-arrow.width/2==px-poi.width/2,
   "zone disclosure arrow must be centered on native POI column")
  assert(row.offsetX==active.blockOffsetX,"zone title inset changed")
 end

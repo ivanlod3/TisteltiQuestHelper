@@ -1,4 +1,4 @@
-name: Publish experimental 0.7.64
+name: Publish experimental 0.7.64 ZIP
 on:
   push:
     branches:
