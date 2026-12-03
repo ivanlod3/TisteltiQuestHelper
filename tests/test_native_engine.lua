@@ -107,7 +107,17 @@ local function drain()
  local loops=0
  while #queue>0 do local q=queue;queue={};for _,f in ipairs(q)do f()end;loops=loops+1;assert(loops<20,"bucle de actualizacion") end
 end
-hooksecurefunc=function(o,k,f)local old=o[k];o[k]=function(...)old(...);f(...)end end
+-- Native hooksecurefunc observes the call without replacing its result.
+-- Preserve nil and multiple returns; AddBlock returns a capacity boolean.
+local function pack(...)return {n=select('#',...),...}end
+hooksecurefunc=function(o,k,f)
+ local old=o[k]
+ o[k]=function(...)
+  local result=pack(old(...))
+  f(...)
+  return unpack(result,1,result.n)
+ end
+end
 GameFontNormal={};NORMAL_FONT_COLOR={GetRGB=function()return 1,.82,0 end}
 local function noop()end
 CreateFromMixins=function(...)local o={};for i=1,select('#',...)do for k,v in pairs(select(i,...) or {})do o[k]=v end end;return o end
@@ -256,7 +266,6 @@ end
 local opts={trackerNativeEngine=true,trackerZoneSections=true,trackerScrollBeta=true,trackerSearchButton=true,trackerSortMode='native'}
 local ns={Config={Get=function(k)return opts[k]==true end,Settings=function()return opts end}}
 if enumerationPrototype then
- local originalAddBlock=tracker.AddBlock
  local originalUpdate=tracker.Update
  local originalParent=tracker.ContentsFrame:GetParent()
  local headerExtension=node("external-header-control",tracker.Header)
