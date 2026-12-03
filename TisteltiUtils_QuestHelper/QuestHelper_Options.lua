@@ -446,6 +446,12 @@ function ns.OpenOptions(appearance)
         print("|cff73c9ffTisteltiUtils QuestHelper:|r Opciones no disponibles en este cliente.")
     end
 end
+-- WoW Forever 71139 AddonCompartmentMixin:RegisterAddons reads this
+-- TOC-declared global callback. Let Blizzard own the menu entry and icon.
+-- Do not forward the addon's name or mouse button as the appearance flag.
+function TisteltiQuestHelper_OpenOptions()
+    ns.OpenOptions(false)
+end
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", registerOptions)

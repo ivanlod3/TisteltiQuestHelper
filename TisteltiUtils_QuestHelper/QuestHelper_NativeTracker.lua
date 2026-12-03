@@ -343,11 +343,27 @@ local function createHeading(frame,zone,collapsed)
         local font=read(frame.Header.Text.GetFontObject,frame.Header.Text)
         if font then row.HeaderText:SetFontObject(font) end
     end
+    -- Give only a zone preceded by a quest extra breathing room. The
+    -- native inter-block gap remains authoritative; use half that gap as
+    -- padding inside the synthetic row, included in its measured height.
+    -- First headings and consecutive folded headings need no extra gap.
+    local previous=frame.lastBlock
+    local previousID=readable(previous) and previous.id
+    local gap=frame.fromBlockOffsetY
+    local padding=readable(previousID) and type(previousID)=="number"
+        and num(gap) and math.max(0,-gap/2) or 0
+    if row.tqhTopPadding~=padding then
+        row.tqhArrow:SetPoint("TOPLEFT",row,"TOPLEFT",0,-padding)
+        if row.HeaderButton then
+            row.HeaderButton:SetPoint("TOPLEFT",row.tqhArrow,"TOPLEFT",0,0)
+        end
+        row.tqhTopPadding=padding
+    end
     -- Native SetHeader measures against the actual title anchors and width.
     row:SetHeader(zone)
     local r,g,b=zoneColor(frame)
     row.HeaderText:SetTextColor(r,g,b,1)
-    row.height=math.max(NATIVE_DISCLOSURE_SIZE,row.height or 0)
+    row.height=padding+math.max(NATIVE_DISCLOSURE_SIZE,row.height or 0)
     local angle=collapsed and 0 or 90
     if row.tqhArrowAngle~=angle then
         -- One native texture, same anchors in both states. The native

@@ -6,7 +6,8 @@
 ## Author: ivanlod3 (TisteltiUtils)
 ## X-Website: https://github.com/ivanlod3/TisteltiQuestHelper
 ## X-License: MIT
-## Version: 0.7.66
+## Version: 0.7.67
+## AddonCompartmentFunc: TisteltiQuestHelper_OpenOptions
 ## SavedVariables: TisteltiQuestHelperDB
 ## SavedVariablesPerCharacter: FQTL4_Seen, TisteltiQuestHelperCharDB
 QuestHelper_State.lua

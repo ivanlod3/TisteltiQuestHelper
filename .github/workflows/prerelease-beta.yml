@@ -1,4 +1,4 @@
-name: Publish experimental 0.7.66 ZIP
+name: Publish experimental 0.7.67 ZIP
 on:
   push:
     branches:
@@ -40,9 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=v0.7.66
+          TAG=v0.7.67
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.66.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.66 experimental" --prerelease --latest=false --notes "Experimental Forever 1.60.1 build 71139. Native-relative full zone row layout, native disclosure arrow and native header color; no orientation-specific x-offset. Lua 5.1/5.4 compatibility gates and package verification required. Live visual and combat/taint validation pending. No main merge."
+          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.67.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.67 experimental" --prerelease --latest=false --notes "Experimental Forever 1.60.1 build 71139. Native-relative extra spacing between quest groups and main settings entry in the native AddonCompartment menu. Lua 5.1/5.4 compatibility gates and package verification required. Live visual, menu and combat/taint validation pending. No main merge."

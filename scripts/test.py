@@ -43,6 +43,7 @@ def main():
         ('test_capacity_feedback.lua', [ADDON]),
         ('test_header_space.lua', [ADDON]),
         ('test_manual_menu_safety.lua', [ADDON]),
+        ('test_addon_compartment.lua', [ADDON]),
     ]
     # Legacy post-layout geometry assertions are archived in the 0.7.61 tag.
     # Native reference integration is mandatory for experimental CI.

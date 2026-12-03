@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.67 — 2026-12-03 (experimental)
+
+- Add a small native-relative gap before a zone header that follows a quest. Include the padding in the synthetic row's height so scrolling and layout capacity remain coherent. No extra gap between folded zones or before the first zone.
+- Register the main addon settings in Forever's native AddonCompartment menu under the calendar using TOC metadata, without adding a separate minimap button or hooking the menu.
+- Regression checks for multiple zones, fold/unfold, height accounting and native menu callback routing. Live visual/menu confirmation pending.
+
 ## 0.7.66 — 2026-12-03 (experimental)
 
 - Lay out the entire zone header on the native POI column with Blizzard's AnchorBlock, then place the native menu disclosure arrow inside the row and its title relative to the arrow. No orientation-specific x-offsets or screenshot-derived positioning.

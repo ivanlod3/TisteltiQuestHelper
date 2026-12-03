@@ -451,10 +451,11 @@ local function layout()
 end
 local state=layout();assert(state.native==23 and #state.auxiliary==1)
 assert(state.auxiliary[1].frame.template=='TisteltiQuestHelperZoneBlockTemplate','synthetic row entered native shared template pool')
-local function checkArrowColumn(row,poi,collapsed)
+local function checkArrowColumn(row,poi,collapsed,padding)
+ padding=padding or 0
  local arrow=assert(row.tqhArrow)
  local point,relative,relativePoint,x,y=arrow:GetPoint(1)
- assert(point=="TOPLEFT" and relative==row and relativePoint=="TOPLEFT" and x==0 and y==0,
+ assert(point=="TOPLEFT" and relative==row and relativePoint=="TOPLEFT" and x==0 and y==-padding,
   "native arrow must be inside the zone block, not offset from its title")
  local nativeLeft=active.blockOffsetX+poiX-poiWidth
  if poi then
@@ -472,7 +473,7 @@ local function checkArrowColumn(row,poi,collapsed)
   "disclosure artwork or size is not the native menu arrow")
  assert(arrow.rotation==-(collapsed and 0 or math.pi/2),"native arrow orientation incorrect")
  local hp,hr,hrp,hx,hy=row.HeaderButton:GetPoint(1)
- assert(hp=="TOPLEFT" and hr==row and hrp=="TOPLEFT" and hx==0 and hy==0,
+ assert(hp=="TOPLEFT" and hr==arrow and hrp=="TOPLEFT" and hx==0 and hy==0,
   "zone arrow is outside the clickable header")
  local r,g,b=active.Header.Text:GetTextColor()
  local tr,tg,tb,ta=row.HeaderText:GetTextColor()
@@ -564,6 +565,50 @@ for _,mode in ipairs({'native','level_asc','level_desc','name','zone','zone_leve
  search:SetText('Mision 12');drain();assert(layout().native==1 and active.tqhScroll:GetVerticalScroll()==0)
  search:SetText('');drain()
 end
+-- Multiple zones: validate actual owned row padding and native height
+-- accounting. Folded consecutive headers must not acquire extra space.
+local originalGetInfo,originalGetNum=C_QuestLog.GetInfo,C_QuestLog.GetNumQuestLogEntries
+C_QuestLog.GetNumQuestLogEntries=function()return 25 end
+C_QuestLog.GetInfo=function(i)
+ if i==1 then return {isHeader=true,title="Zona A"} end
+ if i==13 then return {isHeader=true,title="Zona B"} end
+ return {isHeader=false,questID=questAtIndex[i-(i>13 and 2 or 1)]}
+end
+opts.trackerSortMode="native"
+local function zonesChanged()
+ ev.scripts.OnEvent(ev,'QUEST_LOG_UPDATE');active:MarkDirty();drain()
+end
+zonesChanged()
+local function headers()
+ local first,second
+ for _,a in ipairs(layout().auxiliary)do
+  if a.frame.tqhZone=="Zona A" then first=a.frame
+  elseif a.frame.tqhZone=="Zona B" then second=a.frame end
+ end
+ return assert(first),assert(second)
+end
+local first,second=headers()
+local gap=math.max(0,-active.fromBlockOffsetY/2)
+assert(gap>0)
+checkArrowColumn(first,nil,false,0)
+checkArrowColumn(second,nil,false,gap)
+assert(first.tqhTopPadding==0 and second.tqhTopPadding==gap)
+assert(second:GetHeight()==first:GetHeight()+gap,"zone padding not included in native row height")
+local previous=active.firstBlock
+while previous and previous.nextBlock~=second do previous=previous.nextBlock end
+assert(previous and type(previous.id)=="number","second zone must follow a quest")
+assert(previous:GetBottom()-second.tqhArrow:GetTop()==-active.fromBlockOffsetY+gap,
+ "visible gap between previous quest and zone header incorrect")
+Z.ToggleZone("Zona A");drain()
+first,second=headers()
+checkArrowColumn(first,nil,true,0)
+checkArrowColumn(second,nil,false,0)
+assert(second:GetHeight()==first:GetHeight(),"folded adjacent zones must retain native spacing")
+Z.ToggleZone("Zona A");drain()
+first,second=headers()
+checkArrowColumn(second,nil,false,gap)
+C_QuestLog.GetInfo,C_QuestLog.GetNumQuestLogEntries=originalGetInfo,originalGetNum
+zonesChanged();assert(layout().native==23 and #layout().auxiliary==1)
 -- Integrated native-derived profession scroll, same original container.
 -- Native profession layout and header-click method are real; recipe data and hardware APIs are mocks.
 local recipeCount=25
