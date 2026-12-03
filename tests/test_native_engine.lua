@@ -92,7 +92,10 @@ CreateFrame=function(kind,_,parent,template)
  if template=='ObjectiveTrackerModuleTemplate' then
   f.Header=node('header',f);f.Header.height=26;f.Header.Text=node('font',f.Header);f.Header.MinimizeButton=node('button',f.Header)
   f.Header.PlayAddAnimation=function()end;f.Header.SetCollapsed=function()end
+  f.Header:SetPoint("TOPLEFT",f,"TOPLEFT",0,0)
   f.ContentsFrame=node('contents',f)
+  f.ContentsFrame:SetPoint("TOPLEFT",f.Header,"BOTTOMLEFT",0,0)
+  f.ContentsFrame:SetPoint("RIGHT",f,"RIGHT",0,0)
  elseif template=='SearchBoxNineSliceTemplate' then
   f.clearButton=node('clear',f)
   f.clearButton:SetScript('OnClick',function()f:SetText('');f:ClearFocus()end)
@@ -243,6 +246,7 @@ container:SetScript('OnSizeChanged',container.OnSizeChanged)
 local tracker=node('tracker',container);tracker.width=260;mix(tracker,QuestObjectiveTrackerMixin)
 tracker.Header=node('header',tracker);tracker.Header.width=260;tracker.Header.Text=node('font');tracker.Header.MinimizeButton=node('button')
 tracker.Header.PlayAddAnimation=noop;tracker.Header.SetCollapsed=noop;tracker.Header.height=26
+tracker.Header:SetPoint("TOPLEFT",tracker,"TOPLEFT",0,0)
 tracker.ContentsFrame=node('contents',tracker);tracker.ContentsFrame.width=260
 tracker.ContentsFrame:SetPoint('TOPLEFT',tracker,'TOPLEFT',0,-26)
 tracker.parentContainer=container;tracker.usedBlocks={};tracker.uiOrder=2

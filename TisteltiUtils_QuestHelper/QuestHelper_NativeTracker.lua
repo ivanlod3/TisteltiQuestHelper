@@ -113,9 +113,22 @@ local function ownScroll(frame,state)
     end
     if state.viewAttached then return true end
     local content=frame.ContentsFrame
+    local width,height=read(content.GetWidth,content),read(content.GetHeight,content)
+    local parent=read(content.GetParent,content)
+    local pointCount=read(content.GetNumPoints,content)
+    if not num(width) or width<=0 or not num(height) or height<0
+        or not parent or not num(pointCount) or pointCount<1 or pointCount>10 then
+        error("native content geometry unavailable")
+    end
     local points={}
-    for i=1,content:GetNumPoints() do points[i]={content:GetPoint(i)} end
-    state.saved={parent=content:GetParent(),points=points,width=content:GetWidth(),height=content:GetHeight()}
+    for i=1,pointCount do
+        local p,relative,rp,x,y=content:GetPoint(i)
+        if not readable(p) or not readable(relative) or not readable(rp) or not num(x) or not num(y) then
+            error("native content anchor unavailable")
+        end
+        points[i]={p,relative,rp,x,y}
+    end
+    state.saved={parent=parent,points=points,width=width,height=height}
     -- Mark the rollback record before the first structural write.
     state.viewAttached=true
     content:ClearAllPoints()
@@ -432,7 +445,9 @@ local function compatible(o,c,m,isQuest)
 end
 local function updateView(frame,state)
     if restricted() then pending=true;return end
+    local before=state.viewAttached==true
     if scrollWanted() then ownScroll(frame,state) else restoreScroll(frame,state) end
+    if before~=(state.viewAttached==true) then frame:MarkDirty() end
 end
 local function attachOne(o,c,m,isQuest)
     if not compatible(o,c,m,isQuest) then return nil,"native-contract-unavailable" end
