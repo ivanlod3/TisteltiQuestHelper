@@ -293,7 +293,10 @@ local function createHeading(frame,zone,collapsed)
     if not row.tqhArrow then
         local arrow=row:CreateTexture(nil,"ARTWORK")
         arrow:SetSize(12,12)
-        arrow:SetPoint("RIGHT",row.HeaderText,"LEFT",-4,0)
+        -- Forever 71139: native POI is 20x20, TOPRIGHT to title TOPLEFT
+        -- at -7,+5. Horizontal center is -7-20/2 = -17.
+        -- Keep the title inset; the 12-unit arrow's right edge is -11.
+        arrow:SetPoint("RIGHT",row.HeaderText,"LEFT",-11,0)
         row.tqhArrow=arrow
         row.OnHeaderClick=function(self,button)
             if button=="LeftButton" and ns.TrackerZones then ns.TrackerZones.ToggleZone(self.tqhZone) end

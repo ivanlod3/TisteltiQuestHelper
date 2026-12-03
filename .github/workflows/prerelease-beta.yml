@@ -1,4 +1,4 @@
-name: Publish experimental 0.7.63
+name: Publish experimental 0.7.64
 on:
   push:
     branches:
@@ -36,9 +36,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=v0.7.63
+          TAG=v0.7.64
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.63.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.63 experimental" --prerelease --latest=false --notes "Experimental client-validation candidate, Forever 1.60.1 build 71139. Preserves original quest and profession modules. Lua 5.1/5.4 compatibility gates and package verification required. Engine is off by default; enable in addon settings to test. Live combat, taint, geometry and addon compatibility still require validation. No main merge."
+          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.64.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.64 experimental" --prerelease --latest=false --notes "Experimental Forever 1.60.1 build 71139. Aligns zone disclosure arrows with native quest POI centers; no changes to native quest geometry or action ownership. Lua 5.1/5.4 compatibility gates and package verification required. Live combat/taint and final visual validation remain pending. No main merge."

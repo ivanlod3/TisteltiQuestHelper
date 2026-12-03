@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.64 — 2026-12-03 (experimental)
+
+- Align the 12-unit zone disclosure arrow horizontally with the native 20-unit quest POI center. Preserve the existing title inset, native quest/POI/item anchors, scroll and module ownership.
+- Regression checks for expanded/folded arrow alignment and diagnostic geometry for the custom arrow. Live visual confirmation pending.
+
 ## 0.7.63 — 2026-12-03 (experimental client-validation candidate)
 
 - Original quest and profession instances remain registered with their existing headers, content objects, events, AddBlock observers and action methods. No replacement modules.

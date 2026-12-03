@@ -84,6 +84,7 @@ local function appendRegion(out, name, frame, owner)
 end
 local function detail(out, frame)
     appendRegion(out, "title", field(frame, "HeaderText"))
+    appendRegion(out, "zoneArrow", field(frame, "tqhArrow"))
     appendRegion(out, "poi", field(frame, "poiButton") or field(frame, "POIButton"))
     appendRegion(out, "ItemButton", field(frame, "ItemButton") or field(frame,"itemButton"), field(frame,"id"))
     local lines = field(frame, "usedLines")
@@ -352,7 +353,7 @@ local function export(raw, compact)
     reportTitle="Diagnóstico QuestHelper"
     local version, build = "?", "?"
     if GetBuildInfo then version, build = GetBuildInfo() end
-    local header = "TQHDIAG/1 addon=0.7.63 client=" .. text(version) .. " build=" .. text(build)
+    local header = "TQHDIAG/1 addon=0.7.64 client=" .. text(version) .. " build=" .. text(build)
         .. " snapshots=" .. #samples .. " dropped=" .. dropped .. " error=" .. text(failure)
         .. "\nrect=left,top,width,height,effectiveScale,shown,visible; anchors=point,relativeFrame,relativePoint,x,y\n"
     local body = header .. (compact and compactSummary() or table.concat(samples,"\n\n"))

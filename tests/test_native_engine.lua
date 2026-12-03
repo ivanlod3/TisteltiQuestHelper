@@ -209,6 +209,7 @@ ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
   return b,true
  end
  b.HeaderText=node('title',b);b.poiButton=node('poi',b);b.HeaderButton=node('button',b)
+  b.poiButton:SetSize(20,20) -- pinned Forever POIButtonTemplate
  function b:AddRightEdgeFrame(settings,id)
   local item=self.parentModule:GetRightEdgeFrame(settings,id)
   item:ClearAllPoints();item:SetPoint('TOPRIGHT',self,'TOPRIGHT',0,0);item:SetUp(id);return item
@@ -431,6 +432,17 @@ local function layout()
 end
 local state=layout();assert(state.native==23 and #state.auxiliary==1)
 assert(state.auxiliary[1].frame.template=='TisteltiQuestHelperZoneBlockTemplate','synthetic row entered native shared template pool')
+local function checkArrowColumn(row,poi)
+ local arrow=assert(row.tqhArrow)
+ local point,relative,relativePoint,x=arrow:GetPoint(1)
+ local pp,pr,prp,px=poi:GetPoint(1)
+ assert(point=="RIGHT" and relative==row.HeaderText and relativePoint=="LEFT")
+ assert(pp=="TOPRIGHT" and prp=="TOPLEFT")
+ assert(x-arrow:GetWidth()/2==px-poi:GetWidth()/2,
+  "zone disclosure arrow must be centered on native POI column")
+ assert(row.offsetX==active.blockOffsetX,"zone title inset changed")
+end
+checkArrowColumn(state.auxiliary[1].frame,assert(active:GetExistingBlock(2).poiButton))
 for _,id in ipairs(ids)do
  local b=active:GetExistingBlock(id)
  assert(b:GetScript('OnMouseWheel')==nil and b:IsMouseClickEnabled()==nil,'native pooled row input was changed')
@@ -479,7 +491,11 @@ table.insert(ids,2,2);ev.scripts.OnEvent(ev,'QUEST_WATCH_LIST_CHANGED');active:M
 local restored=assert(active:GetExistingBlock(2).ItemButton)
 restored:GetScript('OnClick')(restored);assert(clickedQuest==2)
 Z.ToggleZone('Zona');drain();assert(layout().native==0)
+-- Folding and unfolding reuse the same disclosure column.
+local foldedHeading=assert(layout().auxiliary[1].frame)
+assert(select(4,foldedHeading.tqhArrow:GetPoint(1))==-11)
 Z.ToggleZone('Zona');drain();assert(layout().native==23)
+checkArrowColumn(layout().auxiliary[1].frame,assert(active:GetExistingBlock(2).poiButton))
 local search;for _,f in ipairs(frames)do if f.kind=='EditBox'then search=f end end
 assert(search);search:SetText('Mision 12');drain()
 assert(layout().native==1 and layout().geometry[1].id==12)
