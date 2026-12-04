@@ -1,16 +1,16 @@
-name: Publish experimental 0.7.67 ZIP
+name: Publish stable release ZIP
 on:
   push:
     branches:
-      - experiment/native-layout-engine
+      - main
     paths:
-      - '.github/workflows/prerelease-beta.yml'
+      - '.github/workflows/publish-release.yml'
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   publish:
-    if: github.ref == 'refs/heads/experiment/native-layout-engine'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,13 +36,13 @@ jobs:
         run: python3 scripts/test.py --lua lua5.4 --native-reference /tmp/forever-reference --identity-contract
       - name: Build verified installable addon ZIP
         run: python3 scripts/package.py
-      - name: Publish experimental release
+      - name: Publish regular release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=v0.7.67
+          TAG=v1.0.0
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "$TAG" dist/TisteltiQuestHelper-0.7.67.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 0.7.67 experimental" --prerelease --latest=false --notes "Experimental Forever 1.60.1 build 71139. Native-relative extra spacing between quest groups and main settings entry in the native AddonCompartment menu. Lua 5.1/5.4 compatibility gates and package verification required. Live visual, menu and combat/taint validation pending. No main merge."
+          gh release create "$TAG" dist/TisteltiQuestHelper-1.0.0.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "TisteltiQuestHelper 1.0.0" --latest --notes "Primera versión 1.0.0 para WoW Forever 1.60.1 (build 71139). Motor nativo ampliado activado por defecto: misiones y profesiones originales, scroll, zonas plegables, búsqueda, ordenación, resaltados y acceso a opciones debajo del calendario. Conserva los ajustes y la opción de desactivar el motor. Pruebas Lua 5.1/5.4 y paquete verificadas; la versión precedente ha sido probada en juego. Se mantienen las guardas de compatibilidad y combate; no se garantiza ausencia de taint ni de incidencias puntuales de posición. Descarga el ZIP adjunto, no Source code."

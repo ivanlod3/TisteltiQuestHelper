@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 — 2026-12-04
+
+- Enable the enhanced original-instance native tracker by default on fresh installations and upgrades from the previous stable release; retain existing opt-out choices from revision 2 onward and all other saved preferences.
+- Promote the reviewed 0.7.67 tracker, scroll, sorting, search, zone headers, spacing, professions accordion, native quest/recipe actions, minimap settings entry and existing questing tools to the regular release.
+- Retain the exact Forever 1.60.1 build 71139 compatibility gate, combat restrictions and disable/reload recovery. Automated Lua compatibility tests and user playtesting support promotion; live taint and rare positioning edge cases are not formally ruled out.
+- Require the full native compatibility contract in CI on main as well as development branches.
+
 ## 0.7.67 — 2026-12-03 (experimental)
 
 - Add a small native-relative gap before a zone header that follows a quest. Include the padding in the synthetic row's height so scrolling and layout capacity remain coherent. No extra gap between folded zones or before the first zone.

@@ -30,8 +30,7 @@ jobs:
           curl --fail --retry 3 -sSL "$BASE/Blizzard_SharedXML/ListTemplates.xml" -o /tmp/forever-reference/ListTemplates.xml
       - name: Regression tests
         run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference
-      - name: 0.7.63 identity and compatibility acceptance gate
-        if: github.ref == 'refs/heads/experiment/native-layout-engine'
+      - name: Native identity and compatibility acceptance gate
         run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference --identity-contract
       - name: Verify release package
         run: python3 scripts/package.py

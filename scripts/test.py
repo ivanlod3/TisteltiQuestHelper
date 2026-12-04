@@ -13,7 +13,7 @@ def main():
     parser.add_argument('--lua', default='lua')
     parser.add_argument('--native-reference', type=Path)
     parser.add_argument('--identity-contract', action='store_true',
-                        help='Run the 0.7.63 native compatibility contract. Expected RED on 0.7.62.')
+                        help='Run the native identity and compatibility contract.')
     args = parser.parse_args()
     if args.identity_contract and not args.native_reference:
         parser.error('--identity-contract requires --native-reference')
@@ -44,9 +44,10 @@ def main():
         ('test_header_space.lua', [ADDON]),
         ('test_manual_menu_safety.lua', [ADDON]),
         ('test_addon_compartment.lua', [ADDON]),
+        ('test_config_defaults.lua', [ADDON]),
     ]
     # Legacy post-layout geometry assertions are archived in the 0.7.61 tag.
-    # Native reference integration is mandatory for experimental CI.
+    # Native reference integration is mandatory in CI.
     if args.native_reference:
         for filename in ('MixinUtil.lua','Blizzard_ObjectiveTrackerModule.lua','Blizzard_QuestObjectiveTracker.lua','Blizzard_ObjectiveTrackerContainer.lua','Blizzard_ObjectiveTrackerShared.lua','Blizzard_ProfessionsRecipeTracker.lua','Blizzard_ObjectiveTrackerQuestPOIBlock.lua','POIButton.xml','MenuVariants.lua','ListTemplates.xml'):
             if not (args.native_reference / filename).is_file():

@@ -1,6 +1,6 @@
 # CurseForge submission kit
 
-Prepared on 2026-11-22. This kit is not an uploaded or approved CurseForge project.
+Updated on 2026-12-04. This kit is not an uploaded or approved CurseForge project.
 
 | Field | Value |
 | --- | --- |
@@ -17,10 +17,10 @@ Prepared on 2026-11-22. This kit is not an uploaded or approved CurseForge proje
 | Logo | `../images/icon.png`, 512 × 512, original project artwork |
 | Source | https://github.com/ivanlod3/TisteltiQuestHelper |
 | Issues | https://github.com/ivanlod3/TisteltiQuestHelper/issues |
-| File | `TisteltiQuestHelper-0.7.52.zip` from GitHub Releases |
-| Display name | TisteltiQuestHelper 0.7.52 |
+| File | `TisteltiQuestHelper-1.0.0.zip` from GitHub Releases |
+| Display name | TisteltiQuestHelper 1.0.0 |
 | Release type | Release |
-| Changelog | `../../CHANGELOG.md`, section 0.7.52 |
+| Changelog | `../../CHANGELOG.md`, section 1.0.0 |
 | Required dependencies | None |
 | Optional integration | Baganator, compatible Forever version |
 

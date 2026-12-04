@@ -407,11 +407,11 @@ local function registerOptions()
         "y verde cuando está lista para entregar. Sin paneles ni notificaciones.")
     recentDurationDropdown()
     header(layout, "Opciones del seguimiento nativo")
-    checkbox("trackerNativeEngine", "Motor nativo ampliado (experimental)",
-        "Conserva las instancias originales de Forever 71139. Requiere probar taint y acciones reales. " ..
+    checkbox("trackerNativeEngine", "Motor nativo ampliado",
+        "Conserva las instancias originales de Forever y se activa en versiones compatibles. " ..
         "Desactiva y recarga la interfaz (/reload) para restaurar también los métodos sin wrappers.")
     checkbox("trackerScrollBeta", "Scroll real de misiones y profesiones",
-        "Requiere el motor experimental. Conserva el ancho nativo y amplía los límites laterales de recorte.")
+        "Requiere el motor nativo ampliado. Conserva el ancho nativo y amplía los límites laterales de recorte.")
     trackerDropdown()
     checkbox("trackerZoneSections", "Agrupar por zonas (clic en título para plegar)",
         "Activado por defecto. Reutiliza las misiones y botones nativos. " ..

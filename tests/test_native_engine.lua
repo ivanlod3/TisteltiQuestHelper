@@ -694,4 +694,10 @@ local countAfter=0
 for _,id in ipairs(ids) do local b=tracker:GetExistingBlock(id);if b and b.used then countAfter=countAfter+1;assert(afterHooks[b]==id) end end
 assert(countAfter>0 and countAfter<23,'native capacity not restored on disable')
 assert(watchWrites==0)
+-- The regular release keeps the exact compatibility gate.
+local savedBuild=GetBuildInfo
+GetBuildInfo=function()return '1.60.1','71140','',16001 end
+assert(E.Attach()==false and E.GetReason()=="unreviewed-forever-build")
+assert(E.GetActive()==nil and tracker.ContentsFrame:GetParent()==tracker)
+GetBuildInfo=savedBuild
 print('OK native Forever reference: native block chain, items, scroll, search, folding, combat deferral and restore')

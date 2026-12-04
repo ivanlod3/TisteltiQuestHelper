@@ -7,7 +7,7 @@ The current interface and announcement text are in **Spanish**. Other game clien
 
 ## Features
 
-- Native quest tracker with collapsible zone headings, stable sorting and mouse-wheel paging over the rows Blizzard has constructed. No artificial tracker/container resizing or replacement quest rows.
+- Enhanced original-instance quest and profession trackers, collapsible zone headings, sorting and real scrolling. Native quest and recipe rows and callbacks are retained; the addon supplies grouping and its scroll viewport.
 - Search with a clear/close button and an option to keep the filter when focus is lost.
 - Reversible ready-to-turn-in filter. An empty result preserves your tracking; turning in the last matching quest restores the previous selection.
 - Kill/loot objective icons and progress counters beside nameplates.
@@ -18,7 +18,7 @@ The current interface and announcement text are in **Spanish**. Other game clien
 
 ## Install
 
-1. Download `TisteltiQuestHelper-0.7.53-beta.1.zip` from **Releases**, not GitHub's automatic source archive.
+1. Download `TisteltiQuestHelper-1.0.0.zip` from **Releases**, not GitHub's automatic source archive.
 2. Extract it into your Forever client's `Interface/AddOns` directory.
 3. Check that `Interface/AddOns/TisteltiUtils_QuestHelper/TisteltiUtils_QuestHelper.toc` exists directly at that path.
 4. Enable **TisteltiUtils - QuestHelper**, then reload the UI or restart the game.
@@ -28,7 +28,7 @@ Baganator is optional. No external quest database is required.
 
 ## Use
 
-- `/qh options` — settings, including **Mantener búsqueda al perder el foco**.
+- `/qh options` or the native addon menu below the calendar — settings, including **Mantener búsqueda al perder el foco**.
 - `/qh apariencia` — appearance controls.
 - `/qh update` — refresh detected objectives and the targeting macro.
 - `/qh debug` or `/qh trackerdiag` — diagnostic information for a bug report.
@@ -40,9 +40,9 @@ The turn-in filter temporarily changes tracked quests and restores its saved sel
 
 ## Compatibility and limits
 
-Tested interactively on Forever **1.60.1, build 71037**, including tracker alignment, paging, search and an empty turn-in result. Automated tests cover additional failure and recovery paths; they do not replace in-game testing.
+The enhanced native engine is enabled by default on Forever **1.60.1, build 71139**. It uses internal native methods, so unknown builds fall back to the original tracker. Previous 0.7.67 client playtesting and automated regression tests support the 1.0 release; they do not guarantee live taint safety or exclude rare positioning glitches. Saved opt-outs from the previous engine are preserved. Disable **Motor nativo ampliado** and `/reload` to recover stock methods.
 
-Tracker changes pause during combat or when required data is restricted. The turn-in filter refuses more than 25 matching quests. The macro has the client's 255-character limit and requires a player keypress; it does not play for you.
+Native quest updates continue in combat; enhanced presentation may defer when required data or frames are restricted. The turn-in filter refuses more than 25 matching quests. The macro has the client's 255-character limit and requires a player keypress; it does not play for you.
 
 Party objective/quest announcements are enabled by default and can be disabled in settings. If another addon announces the same progress or displays the same nameplate icons, disable one overlapping feature to avoid duplicates. Alternative quest trackers are not validated.
 

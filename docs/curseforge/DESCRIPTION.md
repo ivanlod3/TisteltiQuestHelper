@@ -18,13 +18,13 @@ The **?** button temporarily shows quests ready to turn in. If there are no matc
 
 ## Getting started
 
-Install the `TisteltiUtils_QuestHelper` folder in `Interface/AddOns` and enable **TisteltiUtils - QuestHelper**. Use `/qh options` for settings or `/qh apariencia` for appearance controls. Existing settings are retained when updating.
+Install the `TisteltiUtils_QuestHelper` folder in `Interface/AddOns` and enable **TisteltiUtils - QuestHelper**. Use the native addon menu below the calendar or `/qh options` for settings, or `/qh apariencia` for appearance controls. Existing settings are retained when updating.
 
 **Baganator is optional.** No external quest database is required. Party objective/quest announcements are on by default and can be disabled. Turn off overlapping announcements or nameplate icons in one addon if you use several that provide the same feature.
 
 ## Compatibility
 
-Validated on **Forever 1.60.1 (Interface 16001)**. Other clients and alternative quest trackers are not validated. Tracker changes pause in combat or when data is restricted. The turn-in filter refuses more than 25 matches. The targeting macro respects the client's 255-character limit and requires a player keypress.
+Enhanced native tracker enabled by default on **Forever 1.60.1 build 71139 (Interface 16001)**. Other builds use the original tracker until reviewed. Native quest updates continue during combat; enhanced presentation may defer when required data or frames are restricted. Live taint and rare positioning edge cases remain possible. The turn-in filter refuses more than 25 matches. The targeting macro respects the client's 255-character limit and requires a player keypress.
 
 ## Support and credits
 

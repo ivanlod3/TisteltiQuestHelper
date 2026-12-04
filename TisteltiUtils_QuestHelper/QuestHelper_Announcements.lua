@@ -33,11 +33,11 @@ local defaults = {
     markBaganator = false, -- Baganator's native corner-widget API; optional
     itemTooltips = false, -- optional; post-call only
     trackerSortMode = "native", -- tracker watches only; inactive means zero extra events
-    trackerNativeEngine = false, -- opt-in original-instance experiment; live taint not validated
+    trackerNativeEngine = true, -- default enhanced native tracker; explicit opt-out preserved
     trackerZoneSections = true, -- preserve existing saved choice
     trackerSearchButton = true, -- display native search magnifier by default
     trackerSearchKeepOnBlur = true, -- retain nonempty search when the input loses focus
-    trackerScrollBeta = true, -- real viewport for the original-instance experiment
+    trackerScrollBeta = true, -- real viewport; retain the SavedVariables key
     trackerMarkNewQuests = true, -- legacy setting (unused, retained for SavedVariables)
     trackerRecentEnabled = true, -- inline native quest highlights; no notifications
     trackerRecentSeconds = 60, -- inline glow duration: 30/60/90/120 seconds
@@ -76,13 +76,12 @@ function Config.Init()
     -- Migrar 0.7.28: una protección defectuosa deshabilitó las zonas.
     -- Ya no existe y no debe prevalecer sobre trackerZoneSections guardado.
     settings.trackerSafeMode = nil
-    -- Do not silently activate a new, security-unvalidated runtime because
-    -- the previous experimental engine was enabled. Preserve all feature
-    -- settings; opt in once again in 0.7.63, then persist that choice.
-    if settings.trackerNativeEngineRevision~=2 then
-        settings.trackerNativeEngine=false
-        settings.trackerNativeEngineRevision=2
+    -- 1.0: enable for fresh installs and upgrades from previous stable.
+    -- Preserve the saved choice from the current engine (revision 2) onward.
+    if settings.trackerNativeEngineRevision~=2 and settings.trackerNativeEngineRevision~=3 then
+        settings.trackerNativeEngine=defaults.trackerNativeEngine
     end
+    settings.trackerNativeEngineRevision=3
     for key, value in pairs(defaults) do
         if type(settings[key]) ~= type(value) then settings[key] = value end
     end

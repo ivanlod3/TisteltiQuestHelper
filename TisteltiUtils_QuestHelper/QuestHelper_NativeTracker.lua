@@ -1,4 +1,4 @@
--- WoW Forever 1.60.1 original-instance experiment.
+-- WoW Forever 1.60.1 enhanced original-instance tracker.
 -- Native module membership, events, callbacks and shared pools are retained.
 -- Instance method assignment is NOT yet validated against live taint.
 local _,ns=...
@@ -532,7 +532,7 @@ local function attachOne(o,c,m,isQuest)
     end
     state.enabled=true;state.stock=false
     o:MarkDirty()
-    return o,"native-original-experimental"
+    return o,"native-original"
 end
 local function attachProfession()
     if activeProfession then updateView(activeProfession,installed[activeProfession]);return true end
