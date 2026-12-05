@@ -2,11 +2,11 @@
 ## Dependencies: Blizzard_ObjectiveTracker
 ## Title: TisteltiUtils - QuestHelper
 ## Notes-esES: Objetivos, macro de mision, avisos y objetos de mision opcionales para Baganator.
-## Notes: Native quest tracker enhancements, objective icons, targeting macro and optional quest item markers.
+## Notes: Independent quest/profession tracker, objective icons, targeting macro and optional quest item markers.
 ## Author: ivanlod3 (TisteltiUtils)
 ## X-Website: https://github.com/ivanlod3/TisteltiQuestHelper
 ## X-License: MIT
-## Version: 1.0.1
+## Version: 1.0.3
 ## AddonCompartmentFunc: TisteltiQuestHelper_OpenOptions
 ## SavedVariables: TisteltiQuestHelperDB
 ## SavedVariablesPerCharacter: FQTL4_Seen, TisteltiQuestHelperCharDB
@@ -21,6 +21,30 @@ QuestHelper_NativeCapacity.lua
 QuestHelper_TrackerAccordion.lua
 QuestHelper_HeaderSpace.lua
 QuestHelper_NativeLayoutPlan.lua
+OwnedTracker/Blizzard_ObjectiveTrackerFonts.xml
+OwnedTracker/Quest.lua
+OwnedTracker/Blizzard_ObjectiveTrackerManager.lua
+OwnedTracker/Blizzard_ObjectiveTrackerShared.lua
+OwnedTracker/Blizzard_ObjectiveTrackerShared.xml
+OwnedTracker/Blizzard_ObjectiveTrackerBlock.lua
+OwnedTracker/Blizzard_ObjectiveTrackerBlock.xml
+OwnedTracker/Blizzard_ObjectiveTrackerModule.lua
+OwnedTracker/Blizzard_ObjectiveTrackerModule.xml
+OwnedTracker/Blizzard_ObjectiveTrackerContainer.lua
+OwnedTracker/Blizzard_ObjectiveTrackerContainer.xml
+OwnedTracker/Blizzard_ObjectiveTrackerAnimTemplates.xml
+OwnedTracker/Blizzard_ObjectiveTrackerAnimTemplates.lua
+OwnedTracker/Blizzard_ObjectiveTrackerQuestPOIBlock.xml
+OwnedTracker/Blizzard_ObjectiveTrackerQuestPOIBlock.lua
+OwnedTracker/Blizzard_ProfessionsRecipeTracker.lua
+OwnedTracker/Blizzard_ProfessionsRecipeTracker.xml
+OwnedTracker/Blizzard_AutoQuestPopUpTracker.lua
+OwnedTracker/Blizzard_AutoQuestPopUpTracker.xml
+OwnedTracker/Blizzard_QuestObjectiveTracker.lua
+OwnedTracker/Blizzard_QuestObjectiveTrackerOverride.lua
+OwnedTracker/Blizzard_QuestObjectiveTracker.xml
+QuestHelper_OwnedTracker.lua
+QuestHelper_SpokenAdapter.lua
 QuestHelper_NativeTemplates.xml
 QuestHelper_NativeTracker.lua
 QuestHelper_TrackerZones.lua

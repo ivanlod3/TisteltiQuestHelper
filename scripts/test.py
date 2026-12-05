@@ -49,6 +49,7 @@ def main():
         ('test_manual_menu_safety.lua', [ADDON]),
         ('test_addon_compartment.lua', [ADDON]),
         ('test_config_defaults.lua', [ADDON]),
+        ('test_owned_contract.lua', [ADDON]),
     ]
     # Legacy post-layout geometry assertions are archived in the 0.7.61 tag.
     # Native reference integration is mandatory in CI.

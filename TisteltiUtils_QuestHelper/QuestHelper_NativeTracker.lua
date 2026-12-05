@@ -1,8 +1,8 @@
--- WoW Forever 1.60.1 enhanced original-instance tracker.
--- Native module membership, events, callbacks and shared pools are retained.
--- Instance method assignment is NOT yet validated against live taint.
+-- WoW Forever independent presentation. All writes below target addon-owned
+-- instances, content, pools and container. Blizzard instances are never attached.
 local _,ns=...
 local Engine={}
+Engine.IsIndependent=true
 ns.NativeTracker=Engine
 local active,container,pending
 local activeProfession
@@ -41,7 +41,7 @@ local function count(key)
 end
 function Engine.GetActive() return active end
 function Engine.GetReason() return reason end
-function ns.ActiveTracker() return active or _G.QuestObjectiveTracker end
+function ns.ActiveTracker() return active or TQHOwned_QuestObjectiveTracker or _G.QuestObjectiveTracker end
 function Engine.GetActiveProfession() return activeProfession end
 function Engine.GetProfessionReason() return professionReason end
 function Engine.GetViewInfo(frame)
@@ -50,7 +50,7 @@ function Engine.GetViewInfo(frame)
     return {enabled=s.enabled,stock=s.stock,viewAttached=s.viewAttached,
         leftBleed=LEFT_BLEED,rightBleed=RIGHT_BLEED}
 end
-function ns.ActiveProfessionTracker() return activeProfession or _G.ProfessionsRecipeTracker end
+function ns.ActiveProfessionTracker() return activeProfession or TQHOwned_ProfessionsRecipeTracker or _G.ProfessionsRecipeTracker end
 -- Leave a coherent generation visible if the client locks a dependency.
 -- Item existence alone never rejects presentation.
 local function canPresent(frame)
@@ -444,6 +444,7 @@ local function installMethods(frame,isQuest)
             if isQuest and ns.RecentQuests and ns.RecentQuests.RepaintRendered then
                 ns.RecentQuests.RepaintRendered()
             end
+            if isQuest and ns.SpokenAdapter then ns.SpokenAdapter.Repaint(self) end
             count(isQuest and "native.layout.complete" or "native.profession.layout.complete")
         end
         return result
@@ -533,14 +534,14 @@ local function attachOne(o,c,m,isQuest)
     end
     state.enabled=true;state.stock=false
     o:MarkDirty()
-    return o,"native-original"
+    return o,"independent-owned"
 end
 local function attachProfession()
     if activeProfession then updateView(activeProfession,installed[activeProfession]);return true end
     if not active or restricted() then return false end
-    local o=_G.ProfessionsRecipeTracker
+    local o=TQHOwned_ProfessionsRecipeTracker
     if not o then professionReason="native-profession-not-present";return false end
-    local m=ObjectiveTrackerManager
+    local m=TQHOwned_ObjectiveTrackerManager
     local c=read(m.GetContainerForModule,m,o)
     if c~=container then professionReason="native-profession-other-container";return false end
     activeProfession,professionReason=attachOne(o,c,m,false)
@@ -557,8 +558,9 @@ function Engine.Attach()
             reason="unreviewed-forever-build";return false
         end
     end
-    local o=_G.QuestObjectiveTracker
-    local m=ObjectiveTrackerManager
+    if ns.OwnedTracker then ns.OwnedTracker.Ensure() end
+    local o=TQHOwned_QuestObjectiveTracker
+    local m=TQHOwned_ObjectiveTrackerManager
     local c=o and m and read(m.GetContainerForModule,m,o)
     if not compatible(o,c,m,true) then reason="native-contract-unavailable";return false end
     if C_AddOns and type(C_AddOns.IsAddOnLoaded)=="function" then
@@ -570,6 +572,7 @@ function Engine.Attach()
     active,reason=attachOne(o,c,m,true)
     if not active then return false end
     attachProfession()
+    if ns.OwnedTracker then ns.OwnedTracker.SetShown(true) end
     return true
 end
 local function disableOne(frame)
@@ -580,6 +583,7 @@ local function disableOne(frame)
     frame:MarkDirty()
 end
 function Engine.Detach()
+    if ns.OwnedTracker then ns.OwnedTracker.SetShown(false) end
     if not active then return true end
     if restricted() then pending=true;return false end
     disableOne(activeProfession)

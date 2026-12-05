@@ -14,10 +14,10 @@ def build():
     version = re.search(r'^## Version: ([0-9]+\.[0-9]+\.[0-9]+)$',toc,re.M).group(1)
     assert '## Interface: 16001' in toc
     runtime = [line.strip() for line in toc.splitlines() if line.strip() and not line.startswith('#')]
-    assert runtime and all(re.fullmatch(r'[A-Za-z0-9_]+\.(?:lua|xml)', name) for name in runtime)
-    assert set(runtime) == {p.name for ext in ('*.lua','*.xml') for p in ADDON.glob(ext)}, 'TOC omits a runtime module'
+    assert runtime and all(re.fullmatch(r'(?:OwnedTracker/)?[A-Za-z0-9_]+\.(?:lua|xml)', name) for name in runtime)
+    assert set(runtime) == {p.relative_to(ADDON).as_posix() for ext in ('*.lua','*.xml') for p in ADDON.rglob(ext)}, 'TOC omits a runtime module'
     payload = [NAME + '.toc', *runtime, 'media/ArrowDown.tga', 'media/ArrowRight.tga',
-               'LICENSE.txt', 'LICENSE-QuestTogether.txt', 'LICENSE-SimpleObjectiveIcons.txt', 'LEEME.txt']
+               'OwnedTracker/PROVENANCE.json', 'LICENSE.txt', 'LICENSE-QuestTogether.txt', 'LICENSE-SimpleObjectiveIcons.txt', 'LEEME.txt']
     assert len(payload) == len(set(payload))
     for name in payload:
         assert (ADDON/name).is_file() and not (ADDON/name).is_symlink(), name

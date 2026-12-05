@@ -70,6 +70,9 @@ local function onCollapsed(self,value)
     end
 end
 function Accordion.Initialize(worldReady)
+    if ns.NativeTracker and ns.NativeTracker.IsIndependent then
+        if not ns.NativeTracker.GetActive() or not ns.NativeTracker.GetActiveProfession() then return end
+    end
     if unsafe() or type(hooksecurefunc)~="function" then return end
     local q,p=pair()
     if not q then return end

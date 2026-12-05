@@ -209,6 +209,7 @@ function Recent.RepaintRendered()
     end
 end
 local function tryNativeHook()
+    if ns.NativeTracker and ns.NativeTracker.IsIndependent then return end
     if nativeHooked then return end
     -- In the complete addon TrackerZones owns the single post-layout hook.
     -- Keep standalone fallback for clients where that hook is unavailable.

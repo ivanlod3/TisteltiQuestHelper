@@ -1,3 +1,10 @@
+## 1.0.3 (candidato, sin release estable)
+
+- Separa el seguimiento ampliado en un panel con módulos, caché y pools propios para evitar contaminar los campos y métodos del tracker de Blizzard.
+- Conserva el plan de zonas, orden, búsqueda, scroll de misiones y profesiones y el acordeón en las instancias propias. El tracker original sigue visible y recibe sus eventos.
+- Integra Spoken mediante su API pública en las filas propias; conserva Baganator y las funciones restantes de la 1.0.1.
+- Añade comprobaciones de aislamiento y conserva la integración con las dos builds fijadas. La validación en cliente y las acciones de objetos son condiciones pendientes de aceptación, no demostradas por mocks.
+
 # Changelog
 
 ## 1.0.1 — 2026-12-05

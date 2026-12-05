@@ -305,7 +305,7 @@ function Zones.RefreshAfterWatchSwap()
     cacheDirty=true
     searchCorpus={}
     local frame=Engine.GetActive()
-    if frame then frame.tqhResetScroll=true end
+    if frame then Engine.Request(true) end
     -- Watch swap already triggers Blizzard's normal dirty event.
 end
 function Zones.RefreshSettings(key)
@@ -371,6 +371,7 @@ events:SetScript("OnEvent",function(_,event,unit)
         -- Invalidate metadata only; the native quest module owns scheduling.
         cacheDirty=true
         if not unsafe() then searchCorpus={} end
+        if Engine.IsIndependent then Engine.Request() end
         return
     end
     if event=="PLAYER_REGEN_DISABLED" then

@@ -408,14 +408,14 @@ local function registerOptions()
     recentDurationDropdown()
     header(layout, "Opciones del seguimiento nativo")
     checkbox("trackerNativeEngine", "Motor nativo ampliado",
-        "Conserva las instancias originales de Forever y se activa en versiones compatibles. " ..
-        "Desactiva y recarga la interfaz (/reload) para restaurar también los métodos sin wrappers.")
+        "Panel independiente junto al original, con módulos y pools propios. " ..
+        "El seguimiento de Blizzard sigue activo y no se modifica.")
     checkbox("trackerScrollBeta", "Scroll real de misiones y profesiones",
         "Requiere el motor nativo ampliado. Conserva el ancho nativo y amplía los límites laterales de recorte.")
     trackerDropdown()
     checkbox("trackerZoneSections", "Agrupar por zonas (clic en título para plegar)",
-        "Activado por defecto. Reutiliza las misiones y botones nativos. " ..
-        "Las zonas forman parte de la misma distribución nativa, sin recolocar misiones después. " ..
+        "Activado por defecto. Usa los datos públicos de misiones en el panel independiente. " ..
+        "Las zonas forman parte del mismo scroll del panel. " ..
         "Orden por nivel ascendente dentro de cada zona con modo Nativo. Clic para plegar.")
     checkbox("trackerSearchButton", "Mostrar botón de búsqueda en el seguimiento",
         "Activado por defecto. Abre el buscador nativo desde la cabecera de Misiones. " ..

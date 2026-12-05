@@ -224,8 +224,8 @@ assert((loadstring or load)(shared:sub(itemStart,itemEnd-1)))()
 ObjectiveTrackerManager={AcquireFrame=function(_,module,template)
  allocations=allocations+1
  local b=node('native');b.template=template;b.usedLines={}
- if template=='QuestObjectiveItemButtonTemplate' then
-  Mixin(b,QuestObjectiveItemButtonMixin)
+ if template=='QuestObjectiveItemButtonTemplate' or template=='TQHOwned_QuestObjectiveItemButtonTemplate' then
+  Mixin(b,template=='QuestObjectiveItemButtonTemplate' and QuestObjectiveItemButtonMixin or TQHOwned_QuestObjectiveItemButtonMixin)
   b.Cooldown=node('cooldown',b);b.HotKey=node('font',b);b.Glow=node('texture',b);b.GlowAnim={}
   b:SetScript('OnClick',b.OnClick)
   return b,true
@@ -278,6 +278,39 @@ for _,e in ipairs(tracker.events)do tracker:RegisterEvent(e)end
 container:Update()
 local function nativeCount(m)local n=0;for _,id in ipairs(ids)do local b=m:GetExistingBlock(id);if b and b.used then n=n+1 end end;return n end
 assert(nativeCount(tracker)>0 and nativeCount(tracker)<23,'native reference truncates')
+-- Keep the real native fixture separate; presentation must never change it.
+local stockTracker,stockContainer,stockManager=tracker,container,ObjectiveTrackerManager
+local stockMethods={};for k,v in pairs(stockTracker) do stockMethods[k]=v end
+local stockContentsParent=stockTracker.ContentsFrame:GetParent()
+local stockWrites=stockTracker.writes
+if not enumerationPrototype then
+ TQHOwned_OBJECTIVE_TRACKER_COLOR=OBJECTIVE_TRACKER_COLOR
+ TQHOwned_ObjectiveTrackerSlidingMixin=ObjectiveTrackerSlidingMixin
+ TQHOwned_AutoQuestPopupTrackerMixin=AutoQuestPopupTrackerMixin
+ TQHOwned_ObjectiveTrackerAnimLineMixin=ObjectiveTrackerAnimLineMixin
+ TQHOwned_ObjectiveTrackerAnimLineState=ObjectiveTrackerAnimLineState
+ -- Execute the actual independent source, including its private manager references.
+ assert(loadfile(root..'/OwnedTracker/Blizzard_ObjectiveTrackerModule.lua'))()
+ assert(loadfile(root..'/OwnedTracker/Blizzard_QuestObjectiveTracker.lua'))()
+ TQHOwned_QuestCache={Get=function(_,id)return quests[id]end}
+ local itemCode=shared:sub(itemStart,itemEnd-1):gsub('QuestObjectiveItemButtonMixin','TQHOwned_QuestObjectiveItemButtonMixin'):gsub('QuestObjectiveTracker','TQHOwned_QuestObjectiveTracker')
+ assert((loadstring or load)(itemCode))()
+ TQHOwned_ObjectiveTrackerManager={AcquireFrame=stockManager.AcquireFrame,ReleaseFrame=stockManager.ReleaseFrame,map={}}
+ TQHOwned_ObjectiveTrackerManager.GetContainerForModule=stockManager.GetContainerForModule
+ TQHOwned_ObjectiveTrackerManager.SetModuleContainer=stockManager.SetModuleContainer
+ container=node('owned-container',ui);mix(container,ObjectiveTrackerContainerMixin)
+ container.height=800;container.top=900;container.left=2515;container.width=260
+ container:OnLoad();container.topModulePadding=38;container.bottomModulePadding=10;container.moduleSpacing=10
+ container.topPaddingProviders={};container.modules={};container.NineSlice=node('background',container)
+ container.IsInDefaultPosition=function()return false end
+ container:SetScript('OnSizeChanged',container.OnSizeChanged)
+ tracker=CreateFrame('Frame',nil,container,'ObjectiveTrackerModuleTemplate')
+ Mixin(tracker,TQHOwned_QuestObjectiveTrackerMixin);tracker.width=260;tracker.uiOrder=2;tracker.usedBlocks={}
+ TQHOwned_QuestObjectiveTracker=tracker
+ TQHOwned_ObjectiveTrackerManager:SetModuleContainer(tracker,container)
+ for _,e in ipairs(tracker.events)do tracker:RegisterEvent(e)end
+ container:Update()
+end
 local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos','UpdateSingle','CanFitBlock','GetBlock'})do originals[k]=tracker[k]end
 local originalMethods={}
 for _,k in ipairs({'Update','BeginLayout','EndLayout','LayoutContents','CanFitBlock','EnumQuestWatchData','BuildQuestWatchInfos','FreeBlock','UpdateSingle','GetBlock','MarkDirty'}) do
@@ -332,7 +365,7 @@ if enumerationPrototype then
  end)
  local function refresh()
   tracker:MarkDirty();drain()
-  assert(_G.QuestObjectiveTracker==tracker and container:HasModule(tracker))
+  assert((enumerationPrototype and _G.QuestObjectiveTracker or TQHOwned_QuestObjectiveTracker)==tracker and container:HasModule(tracker))
   assert(tracker:IsEventRegistered("QUEST_LOG_UPDATE") and tracker:IsEventRegistered("QUEST_WATCH_LIST_CHANGED"))
   assert(tracker.Header==originalHeader and tracker.ContentsFrame==originalContent)
   assert(tracker.ContentsFrame:GetParent()==originalParent and tracker.ContentsFrame:GetWidth()==originalWidth)
@@ -355,7 +388,7 @@ if enumerationPrototype then
  mode="ascending";refresh()
  local item=assert(tracker:GetExistingBlock(2).ItemButton)
  local click=item:GetScript("OnClick")
- assert(click==QuestObjectiveItemButtonMixin.OnClick and item:GetAttribute("questID")==2)
+ assert(click==(enumerationPrototype and QuestObjectiveItemButtonMixin.OnClick or TQHOwned_QuestObjectiveItemButtonMixin.OnClick) and item:GetAttribute("questID")==2)
  click(item);assert(clickedQuest==2)
  item:OnEnter();assert(tooltipQuest==2)
  -- Native combat enumeration, including log-index changes, is never deferred.
@@ -378,25 +411,26 @@ Z.Initialize()
 local ev;for _,f in ipairs(frames)do if f.scripts.OnEvent then ev=f end end
 assert(ev);ev.scripts.OnEvent(ev,'PLAYER_ENTERING_WORLD');drain()
 local active=assert(E.GetActive(),E.GetReason())
-local methodIdentityFailures=0
-if methodIdentityContract then
- for _,key in ipairs({'Update','BeginLayout','EndLayout','LayoutContents','CanFitBlock','EnumQuestWatchData','BuildQuestWatchInfos','FreeBlock','UpdateSingle','GetBlock','MarkDirty'}) do
-  local unchanged=tracker[key]==originalMethods[key]
-  print((unchanged and 'PASS ' or 'FAIL ')..'native method identity: QuestObjectiveTracker.'..key)
-  if not unchanged then methodIdentityFailures=methodIdentityFailures+1 end
- end
+local function checkNativeUnchanged()
+ assert(_G.QuestObjectiveTracker==stockTracker and ObjectiveTrackerManager==stockManager)
+ assert(stockTracker.ContentsFrame:GetParent()==stockContentsParent and stockTracker.writes==stockWrites)
+ for key,value in pairs(stockMethods) do assert(stockTracker[key]==value,'native changed: '..key) end
+ for key in pairs(stockTracker) do assert(stockMethods[key]~=nil,'new native field: '..key) end
+ assert(stockContainer:HasModule(stockTracker))
+ print('PASS native methods, fields, geometry, registration and manager unchanged')
 end
+if methodIdentityContract then checkNativeUnchanged() end
 if identityContract then
  local failures=0
  local function check(id,ok)
   print((ok and "PASS " or "FAIL ")..id)
   if not ok then failures=failures+1 end
  end
- hooksecurefunc(_G.QuestObjectiveTracker,"AddBlock",function(_,block)
+ hooksecurefunc(tracker,"AddBlock",function(_,block)
   if type(block.id)=="number" then afterHooks[block]=block.id end
  end)
  active:MarkDirty();drain()
- check("NATIVE-01 original module instance draws the live rows",active==tracker and _G.QuestObjectiveTracker==tracker)
+ check("NATIVE-01 original module instance draws the live rows",active==tracker and (enumerationPrototype and _G.QuestObjectiveTracker or TQHOwned_QuestObjectiveTracker)==tracker)
  check("NATIVE-02 original module remains registered",container:HasModule(tracker))
  check("NATIVE-03 original quest events remain registered",tracker:IsEventRegistered("QUEST_LOG_UPDATE") and tracker:IsEventRegistered("QUEST_WATCH_LIST_CHANGED"))
  check("NATIVE-04 original header and content identities retained",active.Header==originalHeader and active.ContentsFrame==originalContent)
@@ -444,10 +478,11 @@ if identityContract then
  end
  check("ADDON-05 actual row children and menu parent identity retained",externalOK)
  assert(failures==0,("native compatibility contract: %d violations"):format(failures))
- print("OK native identity, third-party hooks and horizontal boundary contract")
+ checkNativeUnchanged()
+ print("OK owned identity, adapter hooks and horizontal boundary contract; native unchanged")
  return
 end
-assert(_G.QuestObjectiveTracker==tracker and active==tracker)
+assert((enumerationPrototype and _G.QuestObjectiveTracker or TQHOwned_QuestObjectiveTracker)==tracker and active==tracker)
 assert(container:HasModule(tracker) and tracker:IsEventRegistered('QUEST_LOG_UPDATE'))
 assert(active.Header==originalHeader and active.ContentsFrame==originalContent)
 assert(active.ContentsFrame:GetWidth()==originalWidth)
@@ -504,7 +539,7 @@ for _,id in ipairs(ids)do
  local c=assert(playControls[b]);assert(c:GetParent()==b and c.questID==id and b.parentModule==tracker)
 end
 local item=assert(active:GetExistingBlock(2).ItemButton)
-local click=item:GetScript('OnClick');assert(click==QuestObjectiveItemButtonMixin.OnClick and item:GetAttribute('questID')==2)
+local click=item:GetScript('OnClick');assert(click==(enumerationPrototype and QuestObjectiveItemButtonMixin.OnClick or TQHOwned_QuestObjectiveItemButtonMixin.OnClick) and item:GetAttribute('questID')==2)
 local play=assert(playControls[active:GetExistingBlock(2)])
 local _,edge,point=play:GetPoint(1)
 assert(edge==item and point=="BOTTOMRIGHT",'third-party control lost native item anchor')
@@ -654,28 +689,19 @@ C_TradeSkillUI={
  IsRecipeProfessionLearned=function()return true end,
  OpenRecipe=function(id)openedRecipe=id end,
 }
-assert(loadfile(reference..'/Blizzard_ProfessionsRecipeTracker.lua'))()
-local nativeProf=ProfessionsRecipeTrackerMixin
+assert(loadfile(root..'/OwnedTracker/Blizzard_ProfessionsRecipeTracker.lua'))()
+local nativeProf=TQHOwned_ProfessionsRecipeTrackerMixin
 local prof=CreateFrame('Frame',nil,container,'ObjectiveTrackerModuleTemplate')
 Mixin(prof,nativeProf);prof.uiOrder=3;prof.usedBlocks={}
-_G.ProfessionsRecipeTracker=prof
-ObjectiveTrackerManager:SetModuleContainer(prof,container)
+TQHOwned_ProfessionsRecipeTracker=prof
+TQHOwned_ObjectiveTrackerManager:SetModuleContainer(prof,container)
 local originalProfessionMethods={}
 for _,key in ipairs({'Update','BeginLayout','EndLayout','LayoutContents','CanFitBlock','FreeBlock','GetBlock','MarkDirty','OnBlockHeaderClick'}) do
  originalProfessionMethods[key]=prof[key]
 end
 E.Recover(true)
 local p=assert(E.GetActiveProfession(),E.GetProfessionReason())
-assert(p==prof and _G.ProfessionsRecipeTracker==prof and container:HasModule(prof))
-if methodIdentityContract then
- for _,key in ipairs({'Update','BeginLayout','EndLayout','LayoutContents','CanFitBlock','FreeBlock','GetBlock','MarkDirty','OnBlockHeaderClick'}) do
-  local unchanged=prof[key]==originalProfessionMethods[key]
-  print((unchanged and 'PASS ' or 'FAIL ')..'native method identity: ProfessionsRecipeTracker.'..key)
-  if not unchanged then methodIdentityFailures=methodIdentityFailures+1 end
- end
- assert(methodIdentityFailures==0, ('native method identity: %d replacements; this is not a live taint test'):format(methodIdentityFailures))
- return
-end
+assert(p==prof and TQHOwned_ProfessionsRecipeTracker==prof and container:HasModule(prof))
 local recipeHeaderControl=node("external-recipe-search",prof.Header)
 assert(recipeHeaderControl:GetParent()==p.Header and recipeHeaderControl:IsShown())
 assert(loadfile(root..'/QuestHelper_TrackerAccordion.lua'))('addon',ns)
@@ -733,4 +759,5 @@ GetBuildInfo=function()return '1.60.1',testedBuild,'',16002 end
 assert(E.Attach()==false and E.GetReason()=="unreviewed-forever-build")
 assert(E.GetActive()==nil and tracker.ContentsFrame:GetParent()==tracker)
 GetBuildInfo=savedBuild
-print('OK native Forever reference: native block chain, items, scroll, search, folding, combat deferral and restore')
+checkNativeUnchanged()
+print('OK independent Forever reference: native block chain, items, scroll, search, folding, combat deferral and restore')

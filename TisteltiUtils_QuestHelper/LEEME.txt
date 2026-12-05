@@ -1,3 +1,9 @@
+1.0.3 — CANDIDATO DE PRUEBAS
+El seguimiento ampliado usa un panel independiente junto al original de Blizzard.
+Arrastra el fondo del panel para moverlo. El original sigue activo y conserva sus acciones.
+El panel ampliado usa caché, pools, módulos y cabeceras propios; no reemplaza métodos de Blizzard.
+No se ha certificado aún el caso de subida de nivel en combate ni las acciones de objetos en el cliente real.
+
 # TisteltiQuestHelper
 
 Herramientas de misiones para **WoW Forever 1.60.1**, interfaz **16001**. La interfaz del addon está en español.

@@ -38,7 +38,7 @@ jobs:
         run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference
       - name: Native identity and compatibility acceptance gate
         run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference --identity-contract
-      - name: Native method identity gate (known failure in 1.0.1; not a taint certificate)
+      - name: Native isolation gate (not a live taint certificate)
         run: |
           mkdir -p audit-results
           set -o pipefail

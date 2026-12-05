@@ -1,6 +1,6 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
     <!-- The native manager's pool key is the template name, not the parent.
          Never attach custom zone handlers to the shared native block template. -->
-    <Frame name="TisteltiQuestHelperZoneBlockTemplate" inherits="ObjectiveTrackerBlockTemplate" virtual="true"/>
-    <Frame name="TisteltiQuestHelperEmptyBlockTemplate" inherits="ObjectiveTrackerBlockTemplate" virtual="true"/>
+    <Frame name="TisteltiQuestHelperZoneBlockTemplate" inherits="TQHOwned_ObjectiveTrackerBlockTemplate" virtual="true"/>
+    <Frame name="TisteltiQuestHelperEmptyBlockTemplate" inherits="TQHOwned_ObjectiveTrackerBlockTemplate" virtual="true"/>
 </Ui>

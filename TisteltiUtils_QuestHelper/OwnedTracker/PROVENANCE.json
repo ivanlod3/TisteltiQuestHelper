@@ -1,0 +1,86 @@
+{
+  "commit": "e52e9b10ac9a55e7e3a7956f407da0872bf8a922",
+  "changes": "Namespace declarations/constants/templates and all references; omit native auto-initialization and native manager Init; private quest cache and asynchronous load callbacks without shared QuestEventListener. Presentation wrappers target owned modules only.",
+  "files": [
+    {
+      "source": "Blizzard_ObjectiveTrackerManager.lua",
+      "sha256_local_source": "369fe138f0939a2fe6e2027e825bf695d5826ec3700623078facfe31c97bdd61"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerShared.lua",
+      "sha256_local_source": "50ad894b479cffe133aa54dec39bed602d9f66712b7a936ef13a9bea114a1007"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerShared.xml",
+      "sha256_local_source": "662e9491bc756931f6cc81a4dc91c6db711f0820a46bcc101e41ebccc47e428c"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerBlock.lua",
+      "sha256_local_source": "241be302dd9475e2dfc60df735f4483ee895ee471dd7a208486e7c88a9333ed5"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerBlock.xml",
+      "sha256_local_source": "ec0f9b9a58b3bdc093eac54b0715ab9b328656a5058bfe09ab808169ce3b9b19"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerModule.lua",
+      "sha256_local_source": "6b07986d877558b7e8d85d9a1b6607580495187e200dd8b2ecdc0380bbc28017"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerModule.xml",
+      "sha256_local_source": "2c68aa5b3ed9bd8c0ebe1432334d12bc7fd9ef417549b7a7723f5fbb88c54d2c"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerContainer.lua",
+      "sha256_local_source": "9dc7b342610ad76e091426e7199c9cf9f32cb36cbc50d00c069d03fc21663f0a"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerContainer.xml",
+      "sha256_local_source": "1727b19c02a687f84b5b83c9f45a7551f9fec47228b43bdac7f1fb63e0048cc6"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerAnimTemplates.xml",
+      "sha256_local_source": "c3ea092b9ef69fab98d539fd8f1faa5823a4cef57dd4d401f51d62d3ea2c7266"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerAnimTemplates.lua",
+      "sha256_local_source": "798921731686f9a0347bb1c53ce764ea571675b607392f2e628e9373d4210d6a"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerQuestPOIBlock.xml",
+      "sha256_local_source": "745f7f6284a17098f02c16b4a7216794ab3341d778b6d6be4d362c66a192b41a"
+    },
+    {
+      "source": "Blizzard_ObjectiveTrackerQuestPOIBlock.lua",
+      "sha256_local_source": "0e30353a9ff7f84428b1173cdb2150da8ad1c992ef4b4ae5390933fa36358508"
+    },
+    {
+      "source": "Blizzard_ProfessionsRecipeTracker.lua",
+      "sha256_local_source": "bce2937c5bedcff1a70a314417e4f3d8839c67d5a3742b5ad648a085e0bb8652"
+    },
+    {
+      "source": "Blizzard_ProfessionsRecipeTracker.xml",
+      "sha256_local_source": "a5cb9f32209edb0bd92d13e0c8cf7c29ab9a3cb518ac4179b3d69284ba85b918"
+    },
+    {
+      "source": "Blizzard_AutoQuestPopUpTracker.lua",
+      "sha256_local_source": "37282e07926e75a23a0705d165f2af8db997008a6a73550ac56c7cb5fbde2b9d"
+    },
+    {
+      "source": "Blizzard_AutoQuestPopUpTracker.xml",
+      "sha256_local_source": "50a883a2441754cf33b38f9ec21cd33b76b70378acaf5af531cee7a1d5a4b0d0"
+    },
+    {
+      "source": "Blizzard_QuestObjectiveTracker.lua",
+      "sha256_local_source": "df0b36f40ff8bf2dfc0aa454dbc519719c96589672da8e67b057aa1b78f30c95"
+    },
+    {
+      "source": "Blizzard_QuestObjectiveTrackerOverride.lua",
+      "sha256_local_source": "c8646365dfab6b1eb5bc85d22992f5accdfa56c1bc254c6ab2277ac109a2f961"
+    },
+    {
+      "source": "Blizzard_QuestObjectiveTracker.xml",
+      "sha256_local_source": "12b9389a467aaa6ebc09cf12eaf0dcf8f4696f4561d4a0635e19478de8884656"
+    }
+  ]
+}
