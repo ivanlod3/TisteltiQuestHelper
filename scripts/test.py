@@ -45,6 +45,7 @@ def main():
         ('test_manual_menu_safety.lua', [ADDON]),
         ('test_addon_compartment.lua', [ADDON]),
         ('test_config_defaults.lua', [ADDON]),
+        ('test_native_quarantine.lua', [ADDON]),
     ]
     # Legacy post-layout geometry assertions are archived in the 0.7.61 tag.
     # Native reference integration is mandatory in CI.
@@ -52,10 +53,8 @@ def main():
         for filename in ('MixinUtil.lua','Blizzard_ObjectiveTrackerModule.lua','Blizzard_QuestObjectiveTracker.lua','Blizzard_ObjectiveTrackerContainer.lua','Blizzard_ObjectiveTrackerShared.lua','Blizzard_ProfessionsRecipeTracker.lua','Blizzard_ObjectiveTrackerQuestPOIBlock.lua','POIButton.xml','MenuVariants.lua','ListTemplates.xml'):
             if not (args.native_reference / filename).is_file():
                 parser.error('Missing native reference: ' + filename)
-        cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve()]))
-        cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--enumeration-prototype']))
-        if args.identity_contract:
-            cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--identity-contract']))
+        # Enhanced layout is quarantined: test the native-only contract, not the old opt-in engine.
+        cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--quarantine']))
     for name, paths in cases:
         subprocess.run(command + [str(ROOT/'tests'/name), *map(str,paths)], check=True)
         print('PASS ' + name, flush=True)

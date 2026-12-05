@@ -1,5 +1,9 @@
 # Testing
 
+## 1.0.2 containment
+
+The 1.0.1 enhanced engine contract remains in history, but is not the shipping contract for this containment build. CI verifies the unmodified tracker path with the pinned native references plus a strict no-native-writes guard; normal independent tests remain. This is not a live taint simulator. Reproduce level-up in combat and Edit Mode before considering the incident resolved.
+
 ## 1.0.1 compatibility update
 
 CI exercises both reviewed Forever builds (71139 and 71309) with their pinned native references on Lua 5.1 and 5.4. Unknown builds, versions and interface numbers must be rejected. Live 71309 testing remains pending.

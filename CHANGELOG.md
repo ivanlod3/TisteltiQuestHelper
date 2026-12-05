@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 — 2026-12-05 (taint containment)
+
+- Quarantine the native method-replacement engine after the 1.0.1 secret-aura failure during a level-up in combat. The origin of the first tainted variable is not proven.
+- Keep Blizzard tracker methods and geometry intact; pause automatic accordion and enhanced tracker controls while preserving saved preferences.
+- Validate that attempted activation cannot write native methods or enter the native update chain. Full live validation remains required.
+
 ## 1.0.1 — 2026-12-05
 
 - Restore the enhanced tracker on Forever 1.60.1 build 71309 (Interface 16001), retaining 71139 and rejecting unreviewed builds.

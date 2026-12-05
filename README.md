@@ -5,6 +5,10 @@ The current interface and announcement text are in **Spanish**. Other game clien
 
 [Download the installable ZIP](https://github.com/ivanlod3/TisteltiQuestHelper/releases/latest) · [Report an issue](https://github.com/ivanlod3/TisteltiQuestHelper/issues) · [Español](docs/LEEME.md)
 
+## 1.0.2 taint containment
+
+The enhanced native engine is temporarily quarantined on both builds; no native method replacement or automatic accordion is installed. Zone grouping, sorting, tracker search and expanded scrolling are unavailable in this build. Saved preferences are preserved. Reload after installation. Live taint reproduction and a feature-preserving redesign remain pending.
+
 ## Features
 
 - Enhanced original-instance quest and profession trackers, collapsible zone headings, sorting and real scrolling. Native quest and recipe rows and callbacks are retained; the addon supplies grouping and its scroll viewport.
@@ -18,7 +22,7 @@ The current interface and announcement text are in **Spanish**. Other game clien
 
 ## Install
 
-1. Download `TisteltiQuestHelper-1.0.1.zip` from **Releases**, not GitHub's automatic source archive.
+1. Download `TisteltiQuestHelper-1.0.2.zip` from **Releases**, not GitHub's automatic source archive.
 2. Extract it into your Forever client's `Interface/AddOns` directory.
 3. Check that `Interface/AddOns/TisteltiUtils_QuestHelper/TisteltiUtils_QuestHelper.toc` exists directly at that path.
 4. Enable **TisteltiUtils - QuestHelper**, then reload the UI or restart the game.

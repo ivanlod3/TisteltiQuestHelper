@@ -285,7 +285,7 @@ local function syncControls()
         if ns.ActiveTracker() and ns.ActiveTracker().Header then ns.ActiveTracker().Header.Text:Show() end
         searchVisible=false;searchQuery="";searchCorpus={}
     end
-    if ns.TrackerAccordion then ns.TrackerAccordion.Initialize(true) end
+    if Engine.GetActive() and Engine.GetActiveProfession() and ns.TrackerAccordion then ns.TrackerAccordion.Initialize(true) end
 end
 local function recover()
     if unsafe() then return end

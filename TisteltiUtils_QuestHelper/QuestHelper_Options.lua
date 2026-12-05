@@ -406,24 +406,7 @@ local function registerOptions()
         "Resalta la fila de la misión en su zona: amarillo al aceptarla, azul al avanzar " ..
         "y verde cuando está lista para entregar. Sin paneles ni notificaciones.")
     recentDurationDropdown()
-    header(layout, "Opciones del seguimiento nativo")
-    checkbox("trackerNativeEngine", "Motor nativo ampliado",
-        "Conserva las instancias originales de Forever y se activa en versiones compatibles. " ..
-        "Desactiva y recarga la interfaz (/reload) para restaurar también los métodos sin wrappers.")
-    checkbox("trackerScrollBeta", "Scroll real de misiones y profesiones",
-        "Requiere el motor nativo ampliado. Conserva el ancho nativo y amplía los límites laterales de recorte.")
-    trackerDropdown()
-    checkbox("trackerZoneSections", "Agrupar por zonas (clic en título para plegar)",
-        "Activado por defecto. Reutiliza las misiones y botones nativos. " ..
-        "Las zonas forman parte de la misma distribución nativa, sin recolocar misiones después. " ..
-        "Orden por nivel ascendente dentro de cada zona con modo Nativo. Clic para plegar.")
-    checkbox("trackerSearchButton", "Mostrar botón de búsqueda en el seguimiento",
-        "Activado por defecto. Abre el buscador nativo desde la cabecera de Misiones. " ..
-        "Filtra por título y objetivos sin alterar las misiones seguidas. No fuerza actualizaciones protegidas.")
-    checkbox("trackerSearchKeepOnBlur", "Mantener búsqueda al perder el foco",
-        "Si hay texto, conserva el campo visible y el filtro al pulsar fuera. " ..
-        "Si está desactivado, se cierran y limpian al perder el foco. " ..
-        "Con el campo vacío siempre se oculta.")
+    header(layout, "Motor ampliado pausado temporalmente por seguridad (taint)")
     header(layout, "Avisos al grupo")
     checkbox("announceObjectives", "Anunciar objetivos completados",
         "Publica en PARTY los objetivos terminados; no se anuncia nada en solitario.")

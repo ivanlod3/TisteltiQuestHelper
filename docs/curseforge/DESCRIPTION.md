@@ -1,3 +1,5 @@
+Version 1.0.2 temporarily quarantines the enhanced tracker due to a taint incident. Native tracker remains untouched by the engine; custom grouping, sorting, search, scroll and automatic accordion are paused. Live verification pending.
+
 # TisteltiQuestHelper
 
 Questing tools for **World of Warcraft: Forever 1.60.1**. The addon interface and announcements are currently in **Spanish**.

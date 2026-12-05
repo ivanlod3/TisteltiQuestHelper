@@ -369,6 +369,31 @@ if enumerationPrototype then
 end
 for _,file in ipairs({'QuestHelper_TrackerSort.lua','QuestHelper_NativeLayoutPlan.lua','QuestHelper_NativeTracker.lua','QuestHelper_NativeCapacity.lua','QuestHelper_TrackerZones.lua'})do assert(loadfile(root..'/'..file))('addon',ns)end
 local E,Z=ns.NativeTracker,ns.TrackerZones
+if arg[3]=="--quarantine" then
+ local saved={}
+ for _,k in ipairs({"Update","LayoutContents","EndLayout","CanFitBlock","FreeBlock","BuildQuestWatchInfos","EnumQuestWatchData"})do saved[k]=tracker[k] end
+ local before=tracker.ContentsFrame:GetParent()
+ Z.Initialize()
+ local ev;for _,f in ipairs(frames)do if f.scripts.OnEvent then ev=f end end
+ assert(ev);ev.scripts.OnEvent(ev,'PLAYER_ENTERING_WORLD');drain()
+ assert(E.GetActive()==nil and E.GetReason()=="native-taint-quarantine")
+ local function check()
+  for k,v in pairs(saved)do assert(tracker[k]==v,"native method changed: "..k)end
+  assert(tracker.ContentsFrame:GetParent()==before and tracker.ContentsFrame:GetWidth()==originalWidth)
+  assert(container:HasModule(tracker) and tracker:IsEventRegistered('QUEST_LOG_UPDATE'))
+  assert(not tracker.tqhScroll and E.GetActive()==nil and E.GetActiveProfession()==nil)
+ end
+ check()
+ combat=true
+ ev.scripts.OnEvent(ev,'PLAYER_REGEN_DISABLED')
+ ev.scripts.OnEvent(ev,'PLAYER_LEVEL_UP')
+ tracker:MarkDirty();drain();check()
+ combat=false;ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED');drain();check()
+ assert(nativeCount(tracker)>0 and nativeCount(tracker)<23)
+ assert(watchWrites==0)
+ print("OK native stock tracker through level-up and combat recovery; no addon method changes")
+ return
+end
 Z.Initialize()
 local ev;for _,f in ipairs(frames)do if f.scripts.OnEvent then ev=f end end
 assert(ev);ev.scripts.OnEvent(ev,'PLAYER_ENTERING_WORLD');drain()

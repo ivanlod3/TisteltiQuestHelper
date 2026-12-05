@@ -1,3 +1,5 @@
+1.0.2: mitigación temporal de taint de 1.0.1. Se usa el tracker original sin sustituir sus métodos; zonas, ordenación, búsqueda, scroll ampliado y acordeón quedan pausados. Las preferencias se conservan. Es imprescindible /reload tras instalar.
+
 # TisteltiQuestHelper
 
 Herramientas de misiones para **WoW Forever 1.60.1**, interfaz **16001**. La interfaz del addon está en español.

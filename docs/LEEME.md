@@ -1,3 +1,5 @@
+1.0.2: mitigación temporal de taint. Motor ampliado pausado; se conserva el seguimiento original y las preferencias. Ejecuta /reload tras instalar.
+
 # TisteltiQuestHelper
 
 Herramientas de misiones para **WoW Forever 1.60.1**, interfaz **16001**. La interfaz del addon está en español.
