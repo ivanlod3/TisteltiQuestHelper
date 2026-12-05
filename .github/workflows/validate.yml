@@ -25,9 +25,11 @@ jobs:
           if [ "$TQH_FOREVER_BUILD" = 71139 ]; then REF=d9c22e32cb240afb82bb2ecefbb78ef935333f59; else REF=e52e9b10ac9a55e7e3a7956f407da0872bf8a922; fi
           BASE=https://raw.githubusercontent.com/Gethe/wow-ui-source/$REF/Interface/AddOns
           curl --fail --retry 3 -sSL "$BASE/Blizzard_SharedXML/MixinUtil.lua" -o /tmp/forever-reference/MixinUtil.lua
-          for file in Blizzard_ObjectiveTrackerModule Blizzard_QuestObjectiveTracker Blizzard_ObjectiveTrackerContainer Blizzard_ObjectiveTrackerShared Blizzard_ProfessionsRecipeTracker; do
+          for file in Blizzard_ObjectiveTrackerModule Blizzard_QuestObjectiveTracker Blizzard_ObjectiveTrackerContainer Blizzard_ObjectiveTrackerShared Blizzard_ProfessionsRecipeTracker Blizzard_ObjectiveTracker Blizzard_ObjectiveTrackerManager Blizzard_ScenarioObjectiveTracker; do
             curl --fail --retry 3 -sSL "$BASE/Blizzard_ObjectiveTracker/$file.lua" -o "/tmp/forever-reference/$file.lua"
           done
+          curl --fail --retry 3 -sSL "$BASE/Blizzard_SharedXMLBase/FunctionUtil.lua" -o /tmp/forever-reference/FunctionUtil.lua
+          curl --fail --retry 3 -sSL "$BASE/Blizzard_MawBuffs/Blizzard_MawBuffs.lua" -o /tmp/forever-reference/Blizzard_MawBuffs.lua
           curl --fail --retry 3 -sSL "$BASE/Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerQuestPOIBlock.lua" -o /tmp/forever-reference/Blizzard_ObjectiveTrackerQuestPOIBlock.lua
           curl --fail --retry 3 -sSL "$BASE/Blizzard_POIButton/POIButton.xml" -o /tmp/forever-reference/POIButton.xml
           curl --fail --retry 3 -sSL "$BASE/Blizzard_Menu/MenuVariants.lua" -o /tmp/forever-reference/MenuVariants.lua
@@ -36,6 +38,18 @@ jobs:
         run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference
       - name: Native identity and compatibility acceptance gate
         run: python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference --identity-contract
+      - name: Native method identity gate (known failure in 1.0.1; not a taint certificate)
+        run: |
+          mkdir -p audit-results
+          set -o pipefail
+          python3 scripts/test.py --lua lua${{ matrix.lua }} --native-reference /tmp/forever-reference --method-identity-contract 2>&1 | tee audit-results/method-identity.log
+      - name: Preserve diagnostic gate output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-lua-${{ matrix.lua }}-forever-${{ matrix.build }}
+          path: audit-results/
+          if-no-files-found: warn
       - name: Verify release package
         run: python3 scripts/package.py
       - uses: actions/upload-artifact@v4

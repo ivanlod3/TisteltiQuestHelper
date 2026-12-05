@@ -14,9 +14,13 @@ def main():
     parser.add_argument('--native-reference', type=Path)
     parser.add_argument('--identity-contract', action='store_true',
                         help='Run the native identity and compatibility contract.')
+    parser.add_argument('--method-identity-contract', action='store_true',
+                        help='Require unchanged native methods; fails on the 1.0.1 engine. Does not certify live taint safety.')
     args = parser.parse_args()
     if args.identity_contract and not args.native_reference:
         parser.error('--identity-contract requires --native-reference')
+    if args.method_identity_contract and not args.native_reference:
+        parser.error('--method-identity-contract requires --native-reference')
     # Lua 5.1 uses unpack; 5.4 uses table.unpack. Normalize only in the harness.
     command = [args.lua, '-e', 'unpack=unpack or table.unpack; table.unpack=table.unpack or unpack']
     toc = ADDON / 'TisteltiUtils_QuestHelper.toc'
@@ -49,13 +53,16 @@ def main():
     # Legacy post-layout geometry assertions are archived in the 0.7.61 tag.
     # Native reference integration is mandatory in CI.
     if args.native_reference:
-        for filename in ('MixinUtil.lua','Blizzard_ObjectiveTrackerModule.lua','Blizzard_QuestObjectiveTracker.lua','Blizzard_ObjectiveTrackerContainer.lua','Blizzard_ObjectiveTrackerShared.lua','Blizzard_ProfessionsRecipeTracker.lua','Blizzard_ObjectiveTrackerQuestPOIBlock.lua','POIButton.xml','MenuVariants.lua','ListTemplates.xml'):
+        for filename in ('FunctionUtil.lua','Blizzard_ObjectiveTracker.lua','Blizzard_ObjectiveTrackerManager.lua','Blizzard_ScenarioObjectiveTracker.lua','Blizzard_MawBuffs.lua','MixinUtil.lua','Blizzard_ObjectiveTrackerModule.lua','Blizzard_QuestObjectiveTracker.lua','Blizzard_ObjectiveTrackerContainer.lua','Blizzard_ObjectiveTrackerShared.lua','Blizzard_ProfessionsRecipeTracker.lua','Blizzard_ObjectiveTrackerQuestPOIBlock.lua','POIButton.xml','MenuVariants.lua','ListTemplates.xml'):
             if not (args.native_reference / filename).is_file():
                 parser.error('Missing native reference: ' + filename)
         cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve()]))
         cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--enumeration-prototype']))
         if args.identity_contract:
             cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--identity-contract']))
+        cases.append(('test_native_dirty_path.lua', [args.native_reference.resolve()]))
+        if args.method_identity_contract:
+            cases.append(('test_native_engine.lua', [ADDON,args.native_reference.resolve(),'--method-identity-contract']))
     for name, paths in cases:
         subprocess.run(command + [str(ROOT/'tests'/name), *map(str,paths)], check=True)
         print('PASS ' + name, flush=True)

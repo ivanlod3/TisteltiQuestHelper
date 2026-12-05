@@ -14,6 +14,7 @@ arrowW,arrowH=assert(tonumber(arrowW)),assert(tonumber(arrowH))
 local arrowTexture=assert(menuArrow:match('arrow:SetTexture%("([^"]+)"%)')):gsub("\\\\","\\")
 local nativeGap=math.abs(assert(tonumber(nativeRef('ListTemplates.xml'):match('relativeKey="%$parent.CollapseButton" relativePoint="LEFT" x="([-%d]+)"'))))
 local identityContract=arg[3]=="--identity-contract"
+local methodIdentityContract=arg[3]=="--method-identity-contract"
 local enumerationPrototype=arg[3]=="--enumeration-prototype"
 local frames, watchWrites, nativeCalls, combat = {}, 0, 0, false
 local function node(kind,parent)
@@ -278,6 +279,10 @@ container:Update()
 local function nativeCount(m)local n=0;for _,id in ipairs(ids)do local b=m:GetExistingBlock(id);if b and b.used then n=n+1 end end;return n end
 assert(nativeCount(tracker)>0 and nativeCount(tracker)<23,'native reference truncates')
 local originals={};for _,k in ipairs({'EnumQuestWatchData','BuildQuestWatchInfos','UpdateSingle','CanFitBlock','GetBlock'})do originals[k]=tracker[k]end
+local originalMethods={}
+for _,k in ipairs({'Update','BeginLayout','EndLayout','LayoutContents','CanFitBlock','EnumQuestWatchData','BuildQuestWatchInfos','FreeBlock','UpdateSingle','GetBlock','MarkDirty'}) do
+ originalMethods[k]=tracker[k]
+end
 -- Third-party adapters attach to the native global instance, not to an
 -- addon-private pointer. This reproduces the observable AddBlock/Sweep
 -- contract used by Spoken, without copying its code.
@@ -373,6 +378,14 @@ Z.Initialize()
 local ev;for _,f in ipairs(frames)do if f.scripts.OnEvent then ev=f end end
 assert(ev);ev.scripts.OnEvent(ev,'PLAYER_ENTERING_WORLD');drain()
 local active=assert(E.GetActive(),E.GetReason())
+local methodIdentityFailures=0
+if methodIdentityContract then
+ for _,key in ipairs({'Update','BeginLayout','EndLayout','LayoutContents','CanFitBlock','EnumQuestWatchData','BuildQuestWatchInfos','FreeBlock','UpdateSingle','GetBlock','MarkDirty'}) do
+  local unchanged=tracker[key]==originalMethods[key]
+  print((unchanged and 'PASS ' or 'FAIL ')..'native method identity: QuestObjectiveTracker.'..key)
+  if not unchanged then methodIdentityFailures=methodIdentityFailures+1 end
+ end
+end
 if identityContract then
  local failures=0
  local function check(id,ok)
@@ -647,9 +660,22 @@ local prof=CreateFrame('Frame',nil,container,'ObjectiveTrackerModuleTemplate')
 Mixin(prof,nativeProf);prof.uiOrder=3;prof.usedBlocks={}
 _G.ProfessionsRecipeTracker=prof
 ObjectiveTrackerManager:SetModuleContainer(prof,container)
+local originalProfessionMethods={}
+for _,key in ipairs({'Update','BeginLayout','EndLayout','LayoutContents','CanFitBlock','FreeBlock','GetBlock','MarkDirty','OnBlockHeaderClick'}) do
+ originalProfessionMethods[key]=prof[key]
+end
 E.Recover(true)
 local p=assert(E.GetActiveProfession(),E.GetProfessionReason())
 assert(p==prof and _G.ProfessionsRecipeTracker==prof and container:HasModule(prof))
+if methodIdentityContract then
+ for _,key in ipairs({'Update','BeginLayout','EndLayout','LayoutContents','CanFitBlock','FreeBlock','GetBlock','MarkDirty','OnBlockHeaderClick'}) do
+  local unchanged=prof[key]==originalProfessionMethods[key]
+  print((unchanged and 'PASS ' or 'FAIL ')..'native method identity: ProfessionsRecipeTracker.'..key)
+  if not unchanged then methodIdentityFailures=methodIdentityFailures+1 end
+ end
+ assert(methodIdentityFailures==0, ('native method identity: %d replacements; this is not a live taint test'):format(methodIdentityFailures))
+ return
+end
 local recipeHeaderControl=node("external-recipe-search",prof.Header)
 assert(recipeHeaderControl:GetParent()==p.Header and recipeHeaderControl:IsShown())
 assert(loadfile(root..'/QuestHelper_TrackerAccordion.lua'))('addon',ns)
