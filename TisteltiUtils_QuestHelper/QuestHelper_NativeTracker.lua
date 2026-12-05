@@ -11,6 +11,7 @@ local installed=setmetatable({}, {__mode="k"})
 -- Native POI: left bleed 22 (50-unit glow); allow additional pixel rounding.
 -- Native item count/hotkey can extend right by 16, glow by 8.
 local LEFT_BLEED,RIGHT_BLEED=26,24
+local REVIEWED_BUILDS={["71139"]=true,["71309"]=true}
 local function readable(v)
     return (not issecretvalue or not issecretvalue(v)) and v~=nil
         and (type(v)~="table" or not canaccesstable or canaccesstable(v))
@@ -552,7 +553,7 @@ function Engine.Attach()
     end
     if GetBuildInfo then
         local version,build,_,interface=GetBuildInfo()
-        if version~="1.60.1" or tostring(build)~="71139" or interface~=16001 then
+        if version~="1.60.1" or not REVIEWED_BUILDS[tostring(build)] or interface~=16001 then
             reason="unreviewed-forever-build";return false
         end
     end

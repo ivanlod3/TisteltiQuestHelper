@@ -17,10 +17,10 @@ Updated on 2026-12-04. This kit is not an uploaded or approved CurseForge projec
 | Logo | `../images/icon.png`, 512 × 512, original project artwork |
 | Source | https://github.com/ivanlod3/TisteltiQuestHelper |
 | Issues | https://github.com/ivanlod3/TisteltiQuestHelper/issues |
-| File | `TisteltiQuestHelper-1.0.0.zip` from GitHub Releases |
-| Display name | TisteltiQuestHelper 1.0.0 |
+| File | `TisteltiQuestHelper-1.0.1.zip` from GitHub Releases |
+| Display name | TisteltiQuestHelper 1.0.1 |
 | Release type | Release |
-| Changelog | `../../CHANGELOG.md`, section 1.0.0 |
+| Changelog | `../../CHANGELOG.md`, section 1.0.1 |
 | Required dependencies | None |
 | Optional integration | Baganator, compatible Forever version |
 

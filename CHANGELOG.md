@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 — 2026-12-05
+
+- Restore the enhanced tracker on Forever 1.60.1 build 71309 (Interface 16001), retaining 71139 and rejecting unreviewed builds.
+- Preserve all existing combat, contract and conflict guards. Published native tracker sources are unchanged between the two builds.
+- Exercise both pinned builds on Lua 5.1 and 5.4. Live 71309 validation remains pending.
+
 ## 1.0.0 — 2026-12-04
 
 - Enable the enhanced original-instance native tracker by default on fresh installations and upgrades from the previous stable release; retain existing opt-out choices from revision 2 onward and all other saved preferences.

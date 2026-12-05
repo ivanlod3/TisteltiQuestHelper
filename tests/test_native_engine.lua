@@ -144,7 +144,9 @@ GameFontNormal={};NORMAL_FONT_COLOR={GetRGB=function()return 1,.82,0 end}
 local function noop()end
 CreateFromMixins=function(...)local o={};for i=1,select('#',...)do for k,v in pairs(select(i,...) or {})do o[k]=v end end;return o end
 Mixin=function(target,source)for k,v in pairs(source)do target[k]=v end;return target end
-GetBuildInfo=function()return '1.60.1','71139','',16001 end
+local testedBuild=os.getenv('TQH_FOREVER_BUILD') or '71139'
+assert(testedBuild=='71139' or testedBuild=='71309','unexpected test build')
+GetBuildInfo=function()return '1.60.1',testedBuild,'',16001 end
 tContains=function(a,v)for _,x in ipairs(a)do if x==v then return true end end return false end
 tDeleteItem=function(a,v)for i,x in ipairs(a)do if x==v then table.remove(a,i);return end end end
 EnumUtil={MakeEnum=function(...)local t={};for i=1,select('#',...)do t[select(i,...)]=i end;return t end}
@@ -697,6 +699,11 @@ assert(watchWrites==0)
 -- The regular release keeps the exact compatibility gate.
 local savedBuild=GetBuildInfo
 GetBuildInfo=function()return '1.60.1','71140','',16001 end
+assert(E.Attach()==false and E.GetReason()=="unreviewed-forever-build")
+assert(E.GetActive()==nil and tracker.ContentsFrame:GetParent()==tracker)
+GetBuildInfo=function()return '1.60.2',testedBuild,'',16001 end
+assert(E.Attach()==false and E.GetReason()=="unreviewed-forever-build")
+GetBuildInfo=function()return '1.60.1',testedBuild,'',16002 end
 assert(E.Attach()==false and E.GetReason()=="unreviewed-forever-build")
 assert(E.GetActive()==nil and tracker.ContentsFrame:GetParent()==tracker)
 GetBuildInfo=savedBuild

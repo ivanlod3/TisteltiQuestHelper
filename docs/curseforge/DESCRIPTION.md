@@ -24,7 +24,7 @@ Install the `TisteltiUtils_QuestHelper` folder in `Interface/AddOns` and enable 
 
 ## Compatibility
 
-Enhanced native tracker enabled by default on **Forever 1.60.1 build 71139 (Interface 16001)**. Other builds use the original tracker until reviewed. Native quest updates continue during combat; enhanced presentation may defer when required data or frames are restricted. Live taint and rare positioning edge cases remain possible. The turn-in filter refuses more than 25 matches. The targeting macro respects the client's 255-character limit and requires a player keypress.
+Enhanced native tracker enabled by default on **Forever 1.60.1 builds 71139 and 71309 (Interface 16001)**. Other builds use the original tracker until reviewed. Native quest updates continue during combat; enhanced presentation may defer when required data or frames are restricted. Live taint and rare positioning edge cases remain possible. The turn-in filter refuses more than 25 matches. The targeting macro respects the client's 255-character limit and requires a player keypress.
 
 ## Support and credits
 

@@ -12,14 +12,18 @@ jobs:
       fail-fast: false
       matrix:
         lua: ['5.1', '5.4']
+        build: ['71139', '71309']
+    env:
+      TQH_FOREVER_BUILD: ${{ matrix.build }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Lua
         run: sudo apt-get update && sudo apt-get install -y lua${{ matrix.lua }}
-      - name: Fetch pinned Forever 71139 native UI references
+      - name: Fetch pinned Forever native UI references
         run: |
           mkdir -p /tmp/forever-reference
-          BASE=https://raw.githubusercontent.com/Gethe/wow-ui-source/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns
+          if [ "$TQH_FOREVER_BUILD" = 71139 ]; then REF=d9c22e32cb240afb82bb2ecefbb78ef935333f59; else REF=e52e9b10ac9a55e7e3a7956f407da0872bf8a922; fi
+          BASE=https://raw.githubusercontent.com/Gethe/wow-ui-source/$REF/Interface/AddOns
           curl --fail --retry 3 -sSL "$BASE/Blizzard_SharedXML/MixinUtil.lua" -o /tmp/forever-reference/MixinUtil.lua
           for file in Blizzard_ObjectiveTrackerModule Blizzard_QuestObjectiveTracker Blizzard_ObjectiveTrackerContainer Blizzard_ObjectiveTrackerShared Blizzard_ProfessionsRecipeTracker; do
             curl --fail --retry 3 -sSL "$BASE/Blizzard_ObjectiveTracker/$file.lua" -o "/tmp/forever-reference/$file.lua"
@@ -36,5 +40,5 @@ jobs:
         run: python3 scripts/package.py
       - uses: actions/upload-artifact@v4
         with:
-          name: package-lua-${{ matrix.lua }}
+          name: package-lua-${{ matrix.lua }}-forever-${{ matrix.build }}
           path: dist/*

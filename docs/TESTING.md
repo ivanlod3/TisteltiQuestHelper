@@ -1,6 +1,10 @@
 # Testing
 
-## Current release: 1.0.0
+## 1.0.1 compatibility update
+
+CI exercises both reviewed Forever builds (71139 and 71309) with their pinned native references on Lua 5.1 and 5.4. Unknown builds, versions and interface numbers must be rejected. Live 71309 testing remains pending.
+
+## Previous release: 1.0.0
 
 The original-instance engine is enabled by default; a saved opt-out from revision 2 onward remains respected. CI runs both the ordinary regression suite and the native identity contract against the pinned Forever 71139 source, on Lua 5.1 and 5.4. The older testing notes below are historical. The 1.0 engine keeps the exact build gate and combat restrictions. 0.7.67 user playtesting supports promotion, but does not certify live taint safety or rule out intermittent overlap with lateral action bars. Use `/tqhdiag` snapshots and `/qh perf` before reloading if a problem occurs.
 

@@ -18,7 +18,7 @@ The current interface and announcement text are in **Spanish**. Other game clien
 
 ## Install
 
-1. Download `TisteltiQuestHelper-1.0.0.zip` from **Releases**, not GitHub's automatic source archive.
+1. Download `TisteltiQuestHelper-1.0.1.zip` from **Releases**, not GitHub's automatic source archive.
 2. Extract it into your Forever client's `Interface/AddOns` directory.
 3. Check that `Interface/AddOns/TisteltiUtils_QuestHelper/TisteltiUtils_QuestHelper.toc` exists directly at that path.
 4. Enable **TisteltiUtils - QuestHelper**, then reload the UI or restart the game.
@@ -40,7 +40,7 @@ The turn-in filter temporarily changes tracked quests and restores its saved sel
 
 ## Compatibility and limits
 
-The enhanced native engine is enabled by default on Forever **1.60.1, build 71139**. It uses internal native methods, so unknown builds fall back to the original tracker. Previous 0.7.67 client playtesting and automated regression tests support the 1.0 release; they do not guarantee live taint safety or exclude rare positioning glitches. Saved opt-outs from the previous engine are preserved. Disable **Motor nativo ampliado** and `/reload` to recover stock methods.
+The enhanced native engine is enabled by default on Forever **1.60.1, builds 71139 and 71309**. Published native tracker sources are unchanged between these builds; live 71309 verification remains pending. It uses internal native methods, so unknown builds fall back to the original tracker. Previous 0.7.67 client playtesting and automated regression tests support the 1.0 release; they do not guarantee live taint safety or exclude rare positioning glitches. Saved opt-outs from the previous engine are preserved. Disable **Motor nativo ampliado** and `/reload` to recover stock methods.
 
 Native quest updates continue in combat; enhanced presentation may defer when required data or frames are restricted. The turn-in filter refuses more than 25 matching quests. The macro has the client's 255-character limit and requires a player keypress; it does not play for you.
 
