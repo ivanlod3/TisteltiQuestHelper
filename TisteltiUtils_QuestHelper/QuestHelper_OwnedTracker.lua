@@ -33,6 +33,10 @@ function Owned.Ensure()
     root.UpdateTopPadding=function(self) self.topModulePadding=28 end
     root.IsInDefaultPosition=function() return false end
     root.OnShow=function() end
+    local update=root.Update
+    root.Update=function(self,...)
+        if Owned.enabled then return update(self,...) end
+    end
     root:OnLoad()
     local manager=TQHOwned_ObjectiveTrackerManager
     manager.containers[root]=true
@@ -45,7 +49,11 @@ function Owned.Ensure()
     return root
 end
 function Owned.SetShown(shown)
-    if root then root:SetShown(shown) end
+    Owned.enabled=shown==true
+    if root then
+        root:SetShown(Owned.enabled)
+        if Owned.enabled then root:MarkDirty() end
+    end
 end
 function Owned.Owns(frame)
     return frame==TQHOwned_QuestObjectiveTracker or frame==TQHOwned_ProfessionsRecipeTracker
